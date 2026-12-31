@@ -1,0 +1,3257 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Auvane, designer hearing aids</title>
+  <meta name="description" content="Pearl ceramic hearing aids. Scroll to take them out of their case, turn them and open them.">
+  <meta name="theme-color" content="#1c1413">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Azeret+Mono:wght@300..500&family=Manrope:wght@400..600&display=block" rel="stylesheet">
+  <style>
+    /* ============================================================
+       DESIGN TOKENS & BASE RESET
+       ============================================================ */
+    :root {
+      --bg: #1c1413;
+      --text: #f4efea;
+      --soft: #cdbfb5;
+      --glow: #ffd9c2;
+      --divider: rgba(244, 226, 212, 0.42);
+      --pearl: #d5d1cf;
+      --champagne: #e3c8b4;
+      --silicone: #dcd4ce;
+      --ease-settle: cubic-bezier(0.16, 0.8, 0.2, 1);
+
+      /* Desktop size unit: 1440 x 900 */
+      --u: min(calc(100vw / 1440), calc(100svh / 900));
+      --pad: clamp(20px, calc(44 * var(--u)), 72px);
+      --tshadow: 0 0 10px rgba(28, 20, 19, 0.95), 0 0 3px rgba(28, 20, 19, 0.8);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+      font-weight: 500;
+      font-size: 16px;
+      line-height: 1.4;
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+      overscroll-behavior-y: none;
+    }
+
+    html::-webkit-scrollbar,
+    body::-webkit-scrollbar {
+      display: none;
+      width: 0;
+      height: 0;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      height: 500svh;
+      background: var(--bg);
+      color: var(--text);
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    button {
+      font: inherit;
+      color: inherit;
+      background: none;
+      border: 0;
+      padding: 0;
+      cursor: pointer;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    button:focus-visible,
+    a:focus-visible {
+      outline: 1.5px solid var(--glow);
+      outline-offset: 4px;
+    }
+
+    /* ============================================================
+       STAGE & LAYERS
+       Order: canvas -> leader lines -> text/labels/buttons -> menu -> panels -> loader
+       ============================================================ */
+    #stage {
+      position: fixed;
+      inset: 0;
+      height: 100svh;
+      width: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      touch-action: pan-y;
+    }
+
+    #gl {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+
+    /* SVG Leader Lines Layer */
+    #leaders {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2;
+      overflow: visible;
+    }
+
+    .leader-line {
+      fill: none;
+      stroke: rgba(244, 239, 234, 0.62);
+      stroke-width: 1;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .leader-dot {
+      fill: var(--text);
+    }
+
+    /* UI Layer */
+    #ui {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    .interactive {
+      pointer-events: auto;
+    }
+
+    /* Soft reveal entrance classes for opening sequence */
+    .top-reveal {
+      opacity: 0;
+      transform: translateY(-120%);
+      transition: transform 1s var(--ease-settle), opacity 1s var(--ease-settle);
+    }
+    body.ui-top-in .top-reveal {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .bottom-reveal {
+      opacity: 0;
+      transform: translateY(28px);
+      transition: transform 1s var(--ease-settle), opacity 1s var(--ease-settle);
+    }
+    body.ui-bottom-in .bottom-reveal {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* ============================================================
+       HEADER: SOUND & LOGO
+       ============================================================ */
+    #sound-btn {
+      position: absolute;
+      left: calc(50% + 200 * var(--u));
+      top: calc(24 * var(--u) + 6px);
+      height: 44px;
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+      font-size: clamp(14px, calc(17 * var(--u)), 25px);
+      color: var(--soft);
+      letter-spacing: -0.005em;
+      transition: color 0.3s ease;
+    }
+    #sound-btn:hover,
+    #sound-btn[aria-pressed="true"] {
+      color: var(--text);
+    }
+    #sound-wave {
+      width: 32px;
+      height: 16px;
+      display: block;
+      overflow: visible;
+    }
+    #sound-wave path {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.2;
+      stroke-linecap: round;
+    }
+
+    #logo {
+      position: absolute;
+      right: var(--pad);
+      top: calc(24 * var(--u) + 6px);
+      height: 44px;
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+      font-size: clamp(17px, calc(23 * var(--u)), 34px);
+      font-weight: 500;
+      letter-spacing: 0.2em;
+      color: var(--text);
+      text-decoration: none;
+      pointer-events: auto;
+    }
+    #logo-mark {
+      width: 1.15em;
+      height: calc(1.15em * 18 / 26);
+      display: block;
+      transition: transform 0.8s var(--ease-settle);
+    }
+    #logo:hover #logo-mark {
+      transform: rotate(180deg);
+    }
+
+    /* ============================================================
+       MENU PILL (Z-INDEX 4)
+       ============================================================ */
+    #menu-wrap {
+      position: absolute;
+      left: var(--pad);
+      top: calc(27 * var(--u) + 6px);
+      width: max(132px, calc(354 * var(--u)));
+      z-index: 4;
+      pointer-events: auto;
+    }
+
+    #menu-pill {
+      width: 100%;
+      border-radius: 26px;
+      background: rgba(66, 49, 43, 0.62);
+      border: 1px solid rgba(255, 226, 206, 0.2);
+      overflow: hidden;
+      transition: background 0.45s var(--ease-settle),
+                  backdrop-filter 0.45s var(--ease-settle),
+                  -webkit-backdrop-filter 0.45s var(--ease-settle),
+                  border-color 0.45s var(--ease-settle),
+                  width 0.5s var(--ease-settle);
+    }
+    #menu-wrap.open #menu-pill {
+      background: rgba(52, 38, 33, 0.72);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-color: rgba(255, 226, 206, 0.28);
+    }
+
+    #menu-toggle {
+      width: 100%;
+      height: max(44px, calc(47 * var(--u)));
+      padding: 0 max(16px, calc(25 * var(--u)));
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: clamp(14px, calc(18.5 * var(--u)), 26px);
+      letter-spacing: 0.005em;
+      color: var(--text);
+    }
+
+    .dots-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 3px);
+      grid-template-rows: repeat(2, 3px);
+      column-gap: 7px;
+      row-gap: 9px;
+      align-items: center;
+      justify-items: center;
+    }
+    .dots-grid i {
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: var(--text);
+      display: block;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+    #menu-toggle:hover .dots-grid i {
+      animation: dotTwinkle 0.85s ease-in-out infinite alternate;
+    }
+    #menu-toggle:hover .dots-grid i:nth-child(2) { animation-delay: 0.12s; }
+    #menu-toggle:hover .dots-grid i:nth-child(3) { animation-delay: 0.24s; }
+    #menu-toggle:hover .dots-grid i:nth-child(4) { animation-delay: 0.18s; }
+    #menu-toggle:hover .dots-grid i:nth-child(5) { animation-delay: 0.30s; }
+    #menu-toggle:hover .dots-grid i:nth-child(6) { animation-delay: 0.06s; }
+
+    @keyframes dotTwinkle {
+      0% { opacity: 1; transform: scale(1); }
+      100% { opacity: 0.32; transform: scale(0.75); }
+    }
+
+    #menu-drawer {
+      display: grid;
+      grid-template-rows: 0fr;
+      transition: grid-template-rows 0.36s var(--ease-settle);
+    }
+    #menu-wrap.open #menu-drawer {
+      grid-template-rows: 1fr;
+      transition: grid-template-rows 0.62s var(--ease-settle);
+    }
+    #menu-drawer-inner {
+      overflow: hidden;
+      padding: 0 max(16px, calc(25 * var(--u)));
+    }
+    #menu-wrap.open #menu-drawer-inner {
+      padding-bottom: max(18px, calc(24 * var(--u)));
+    }
+
+    #menu-divider {
+      height: 1px;
+      width: 100%;
+      background: var(--divider);
+      transform-origin: left center;
+      transform: scaleX(0);
+      transition: transform 0.36s var(--ease-settle);
+      margin-bottom: max(14px, calc(18 * var(--u)));
+    }
+    #menu-wrap.open #menu-divider {
+      transform: scaleX(1);
+      transition: transform 0.62s var(--ease-settle) 0.08s;
+    }
+
+    #menu-links {
+      display: flex;
+      flex-direction: column;
+      gap: max(4px, calc(6 * var(--u)));
+      margin-bottom: max(18px, calc(24 * var(--u)));
+    }
+    .menu-link {
+      text-align: left;
+      font-size: clamp(23px, calc(34 * var(--u)), 54px);
+      line-height: 1.2;
+      letter-spacing: -0.025em;
+      color: var(--soft);
+      opacity: 0;
+      transform: translateY(-14px);
+      transition: opacity 0.25s ease, transform 0.25s ease, color 0.25s ease;
+    }
+    #menu-wrap.open .menu-link {
+      opacity: 1;
+      transform: translateY(0);
+      transition: opacity 0.7s var(--ease-settle), transform 0.7s var(--ease-settle), color 0.25s ease;
+    }
+    #menu-wrap.open .menu-link:nth-child(1) { transition-delay: 0.08s; }
+    #menu-wrap.open .menu-link:nth-child(2) { transition-delay: 0.13s; }
+    #menu-wrap.open .menu-link:nth-child(3) { transition-delay: 0.18s; }
+    #menu-wrap.open .menu-link:nth-child(4) { transition-delay: 0.23s; }
+    #menu-wrap.open .menu-link:hover,
+    #menu-wrap.open .menu-link:focus-visible {
+      color: var(--text);
+      transform: translateX(10px);
+    }
+
+    #menu-specs-btn {
+      font-family: 'Azeret Mono', monospace;
+      font-weight: 400;
+      font-size: clamp(12px, calc(15 * var(--u)), 23px);
+      letter-spacing: 0.07em;
+      color: var(--soft);
+      opacity: 0;
+      filter: blur(8px);
+      transition: opacity 0.25s ease, filter 0.25s ease, color 0.25s ease;
+    }
+    #menu-wrap.open #menu-specs-btn {
+      opacity: 1;
+      filter: blur(0px);
+      transition: opacity 0.7s var(--ease-settle) 0.24s, filter 0.7s var(--ease-settle) 0.24s, color 0.25s ease;
+    }
+    #menu-specs-btn:hover {
+      color: var(--text);
+    }
+
+    /* ============================================================
+       HEADLINES & SHORT COPY
+       ============================================================ */
+    #headlines {
+      position: absolute;
+      left: calc(var(--pad) + 16 * var(--u));
+      bottom: calc(46 * var(--u));
+      pointer-events: none;
+    }
+
+    .headline {
+      position: absolute;
+      left: 0;
+      bottom: 0;
+      margin: 0;
+      font-size: clamp(34px, calc(57.6 * var(--u)), 92px);
+      font-weight: 500;
+      line-height: 1.09;
+      letter-spacing: -0.028em;
+      white-space: nowrap;
+      color: var(--text);
+      opacity: 0;
+      will-change: opacity, mask-image, -webkit-mask-image;
+    }
+
+    #copies {
+      position: absolute;
+      left: calc(100% - var(--pad) - 178 * var(--u));
+      top: calc(50% + 14 * var(--u));
+      width: max(176px, calc(186 * var(--u)));
+      pointer-events: none;
+    }
+
+    .copy {
+      position: absolute;
+      left: 0;
+      top: 0;
+      margin: 0;
+      font-size: clamp(15px, calc(19.5 * var(--u)), 30px);
+      font-weight: 500;
+      line-height: 1.34;
+      letter-spacing: -0.012em;
+      color: var(--text);
+      text-shadow: var(--tshadow);
+      opacity: 0;
+      will-change: opacity, mask-image, -webkit-mask-image;
+    }
+
+    /* ============================================================
+       BOTTOM CONTROLS: VIEW SPECS, ASK AUVANE, START AGAIN
+       ============================================================ */
+    #specs-btn {
+      position: absolute;
+      left: 50%;
+      bottom: calc(40 * var(--u));
+      transform: translateX(-50%);
+      width: 180px;
+      height: 44px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Azeret Mono', monospace;
+      font-weight: 400;
+      font-size: clamp(12px, calc(15 * var(--u)), 23px);
+      letter-spacing: 0.07em;
+      color: var(--text);
+      text-shadow: var(--tshadow);
+      transition: color 0.3s ease;
+    }
+    #specs-btn .brk-l,
+    #specs-btn .brk-r {
+      display: inline-block;
+      transition: transform 0.38s var(--ease-settle);
+    }
+    #specs-btn:hover .brk-l,
+    #specs-btn:focus-visible .brk-l {
+      transform: translateX(-3px);
+    }
+    #specs-btn:hover .brk-r,
+    #specs-btn:focus-visible .brk-r {
+      transform: translateX(3px);
+    }
+    /* Keep bottom-reveal transform separate on wrapper */
+    #specs-wrap {
+      position: absolute;
+      left: 50%;
+      bottom: calc(40 * var(--u));
+      transform: translateX(-50%);
+      pointer-events: auto;
+    }
+    #specs-wrap.bottom-reveal {
+      transform: translate(-50%, 28px);
+    }
+    body.ui-bottom-in #specs-wrap.bottom-reveal {
+      transform: translate(-50%, 0);
+    }
+    #specs-wrap #specs-btn {
+      position: relative;
+      left: auto;
+      bottom: auto;
+      transform: none;
+    }
+
+    #ask-btn {
+      position: absolute;
+      right: var(--pad);
+      bottom: calc(44 * var(--u));
+      height: max(46px, calc(51 * var(--u)));
+      padding: 0 max(24px, calc(35 * var(--u)));
+      border-radius: 999px;
+      background: rgba(66, 48, 41, 0.5);
+      border: 1px solid rgba(255, 217, 194, 0.78);
+      box-shadow: 0 0 22px rgba(255, 190, 150, 0.13);
+      font-size: clamp(15px, calc(19 * var(--u)), 28px);
+      color: var(--text);
+      letter-spacing: -0.005em;
+      transition: background 0.35s ease, box-shadow 0.35s ease, border-color 0.35s ease, transform 1s var(--ease-settle), opacity 1s var(--ease-settle);
+    }
+    #ask-btn:hover,
+    #ask-btn[aria-expanded="true"] {
+      background: rgba(94, 68, 57, 0.68);
+      border-color: var(--glow);
+      box-shadow: 0 0 30px rgba(255, 195, 155, 0.28);
+    }
+
+    #start-again-btn {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      padding: 10px 12px;
+      font-family: 'Azeret Mono', monospace;
+      font-weight: 400;
+      font-size: clamp(12px, calc(15 * var(--u)), 23px);
+      letter-spacing: 0.07em;
+      color: var(--text);
+      text-shadow: var(--tshadow);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.6s ease, color 0.3s ease;
+    }
+    #start-again-btn.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    #start-again-btn:hover {
+      color: var(--glow);
+    }
+
+    /* Cursor sound hint in section 1 */
+    #sound-hint {
+      position: fixed;
+      left: 0;
+      top: 0;
+      font-family: 'Azeret Mono', monospace;
+      font-weight: 400;
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      color: var(--soft);
+      text-shadow: var(--tshadow);
+      pointer-events: none;
+      z-index: 3;
+      opacity: 0;
+      transition: opacity 0.35s ease;
+      white-space: nowrap;
+      transform: translate(16px, -50%);
+      will-change: transform, opacity;
+    }
+
+    /* ============================================================
+       LABELS & TOUCH HOTSPOTS
+       ============================================================ */
+    #labels-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .part-label {
+      position: absolute;
+      left: 0;
+      top: 0;
+      font-family: 'Azeret Mono', monospace;
+      font-weight: 400;
+      font-size: clamp(11px, calc(15 * var(--u)), 23px);
+      letter-spacing: 0.075em;
+      text-transform: uppercase;
+      color: var(--text);
+      text-shadow: var(--tshadow);
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      will-change: transform, opacity;
+    }
+
+    .part-label.control-btn {
+      pointer-events: auto;
+      padding: 4px 2px;
+      position: absolute;
+    }
+    .part-label.control-btn::after {
+      content: '';
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 1px;
+      background: var(--glow);
+      transform-origin: left center;
+      transform: scaleX(0);
+      transition: transform 0.45s var(--ease-settle);
+    }
+    .part-label.control-btn.hovered::after,
+    .part-label.control-btn:focus-visible::after {
+      transform: scaleX(1);
+    }
+
+    .hotspot {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: calc(60 * var(--u));
+      height: calc(60 * var(--u));
+      min-width: 36px;
+      min-height: 36px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 226, 206, 0.72);
+      background: rgba(255, 217, 194, 0);
+      transform: translate(-50%, -50%) scale(0.4);
+      opacity: 0;
+      pointer-events: none;
+      transition: background 0.35s var(--ease-settle),
+                  box-shadow 0.35s var(--ease-settle),
+                  border-color 0.35s var(--ease-settle);
+      will-change: transform, opacity;
+    }
+    .hotspot.active {
+      pointer-events: auto;
+    }
+    .hotspot.hovered,
+    .hotspot:focus-visible {
+      background: rgba(255, 217, 194, 0.22);
+      border-color: var(--glow);
+      box-shadow: 0 0 24px rgba(255, 217, 194, 0.35);
+    }
+    .hotspot.linked {
+      background: rgba(255, 217, 194, 0.28);
+      border-color: var(--glow);
+    }
+
+    .hotspot-pulse {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: calc(60 * var(--u));
+      height: calc(60 * var(--u));
+      min-width: 36px;
+      min-height: 36px;
+      border-radius: 50%;
+      border: 1px solid var(--glow);
+      pointer-events: none;
+      transform: translate(-50%, -50%) scale(1);
+      opacity: 0.9;
+      animation: hotspotPulse 0.9s var(--ease-settle) forwards;
+    }
+
+    @keyframes hotspotPulse {
+      0% { transform: translate(-50%, -50%) scale(1); opacity: 0.9; }
+      100% { transform: translate(-50%, -50%) scale(2.6); opacity: 0; }
+    }
+
+    /* ============================================================
+       PANELS: SPECS & ASK (Z-INDEX 5)
+       ============================================================ */
+    #panels-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    .panel {
+      position: absolute;
+      bottom: calc(112 * var(--u) + 6px);
+      width: min(400px, calc(100vw - 2 * var(--pad)));
+      border-radius: 26px;
+      padding: 26px;
+      background: rgba(52, 38, 33, 0.8);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 226, 206, 0.22);
+      color: var(--text);
+      opacity: 0;
+      transform: translateY(22px);
+      filter: blur(8px);
+      pointer-events: none;
+      transition: opacity 0.5s var(--ease-settle), transform 0.6s var(--ease-settle), filter 0.6s var(--ease-settle);
+    }
+    .panel.open {
+      opacity: 1;
+      transform: translateY(0);
+      filter: blur(0px);
+      pointer-events: auto;
+    }
+
+    #specs-panel {
+      left: 50%;
+      transform: translate(-50%, 22px);
+    }
+    #specs-panel.open {
+      transform: translate(-50%, 0);
+    }
+
+    #ask-panel {
+      right: var(--pad);
+    }
+
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+    .panel-title {
+      font-family: 'Azeret Mono', monospace;
+      font-size: 12px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--soft);
+      margin: 0;
+    }
+    .panel-close {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--soft);
+      font-size: 20px;
+      line-height: 1;
+      transition: color 0.25s ease, background 0.25s ease;
+    }
+    .panel-close:hover {
+      color: var(--text);
+      background: rgba(255, 226, 206, 0.1);
+    }
+
+    .specs-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin: 0;
+    }
+    .specs-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid rgba(244, 226, 212, 0.14);
+      font-size: 14px;
+    }
+    .specs-row:last-child {
+      border-bottom: 0;
+      padding-bottom: 0;
+    }
+    .specs-row dt {
+      color: var(--soft);
+      font-family: 'Azeret Mono', monospace;
+      font-size: 11px;
+      letter-spacing: 0.07em;
+      text-transform: uppercase;
+      padding-top: 2px;
+    }
+    .specs-row dd {
+      margin: 0;
+      color: var(--text);
+      text-align: right;
+    }
+
+    #ask-answer {
+      min-height: 68px;
+      margin: 0 0 18px;
+      font-size: 15px;
+      line-height: 1.48;
+      color: var(--text);
+    }
+    #ask-questions {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .ask-q {
+      text-align: left;
+      padding: 10px 14px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 226, 206, 0.2);
+      background: rgba(255, 226, 206, 0.04);
+      font-size: 14px;
+      color: var(--soft);
+      transition: color 0.25s ease, border-color 0.25s ease, background 0.25s ease;
+    }
+    .ask-q:hover,
+    .ask-q.active {
+      color: var(--text);
+      border-color: rgba(255, 217, 194, 0.6);
+      background: rgba(255, 217, 194, 0.1);
+    }
+
+    /* ============================================================
+       SLIM CUSTOM SCROLLBAR
+       ============================================================ */
+    #scrollbar {
+      position: fixed;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      width: 14px;
+      z-index: 4;
+      pointer-events: auto;
+      cursor: pointer;
+    }
+    #scroll-thumb {
+      position: absolute;
+      right: 4px;
+      top: 0;
+      width: 3px;
+      height: 64px;
+      border-radius: 999px;
+      background: rgba(255, 226, 206, 0.55);
+      will-change: transform;
+      transition: background 0.2s ease;
+    }
+    #scrollbar:hover #scroll-thumb,
+    #scrollbar.dragging #scroll-thumb {
+      background: rgba(255, 217, 194, 0.88);
+    }
+
+    /* ============================================================
+       LOADING SCREEN (Z-INDEX 10)
+       ============================================================ */
+    #loader {
+      position: fixed;
+      inset: 0;
+      background: #1c1413;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 1;
+      transition: opacity 0.7s ease;
+    }
+    #loader.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+    #loader svg {
+      width: 150px;
+      height: 150px;
+      transform-origin: center;
+      animation: loaderSpin 2.4s linear infinite, loaderGrow 0.9s var(--ease-settle) forwards;
+    }
+    @keyframes loaderSpin {
+      from { transform: rotate(0deg) scale(var(--ls, 1)); }
+      to { transform: rotate(360deg) scale(var(--ls, 1)); }
+    }
+    @keyframes loaderGrow {
+      from { --ls: 0.4; opacity: 0; }
+      to { --ls: 1; opacity: 1; }
+    }
+
+    /* ============================================================
+       PORTRAIT / PHONES & UPRIGHT TABLETS (width < 95% of height)
+       ============================================================ */
+    @media (max-aspect-ratio: 95/100) {
+      :root {
+        --u: min(calc(100vw / 390), calc(100svh / 844));
+        --pad: calc(20 * var(--u));
+      }
+
+      #menu-wrap {
+        left: var(--pad);
+        top: calc(16 * var(--u));
+        width: calc(142 * var(--u));
+      }
+      #menu-wrap.open {
+        width: calc(100vw - 2 * var(--pad));
+      }
+      #menu-toggle {
+        height: max(44px, calc(44 * var(--u)));
+        padding: 0 14px;
+        font-size: clamp(13px, calc(14 * var(--u)), 18px);
+      }
+
+      #sound-btn {
+        left: calc(178 * var(--u));
+        top: calc(16 * var(--u));
+        height: 44px;
+        font-size: clamp(13px, calc(14 * var(--u)), 18px);
+        gap: 8px;
+      }
+      #sound-wave {
+        width: 24px;
+      }
+
+      #logo {
+        right: var(--pad);
+        top: calc(16 * var(--u));
+        height: 44px;
+        font-size: clamp(14px, calc(16 * var(--u)), 22px);
+        letter-spacing: 0.14em;
+        gap: 8px;
+      }
+
+      #headlines {
+        left: var(--pad);
+        bottom: calc(152 * var(--u));
+      }
+      .headline {
+        font-size: clamp(30px, calc(39 * var(--u)), 76px);
+      }
+
+      #copies {
+        left: var(--pad);
+        top: auto;
+        bottom: calc(92 * var(--u));
+        width: calc(100vw - 2 * var(--pad));
+      }
+      .copy {
+        top: auto;
+        bottom: 0;
+        font-size: clamp(14px, calc(16 * var(--u)), 28px);
+      }
+      .copy br {
+        display: none;
+      }
+
+      #specs-wrap {
+        left: var(--pad);
+        bottom: calc(24 * var(--u));
+        transform: none;
+      }
+      #specs-wrap.bottom-reveal {
+        transform: translateY(28px);
+      }
+      body.ui-bottom-in #specs-wrap.bottom-reveal {
+        transform: translateY(0);
+      }
+      #specs-wrap #specs-btn {
+        width: auto;
+        padding: 0 4px;
+      }
+
+      #ask-btn {
+        right: var(--pad);
+        bottom: calc(24 * var(--u));
+        height: 44px;
+        padding: 0 22px;
+        font-size: clamp(14px, calc(15 * var(--u)), 20px);
+      }
+
+      .panel {
+        left: var(--pad);
+        right: var(--pad);
+        bottom: calc(84 * var(--u));
+        width: auto;
+        padding: 22px;
+        transform: translateY(22px);
+      }
+      #specs-panel {
+        left: var(--pad);
+        transform: translateY(22px);
+      }
+      #specs-panel.open {
+        transform: translateY(0);
+      }
+
+      .part-label {
+        font-size: clamp(11px, calc(11.5 * var(--u)), 21px);
+      }
+
+      #scrollbar {
+        width: 10px;
+      }
+      #scroll-thumb {
+        right: 3px;
+      }
+    }
+
+    /* Low, wide screens (height up to 480px) */
+    @media (max-height: 480px) and (min-aspect-ratio: 95/100) {
+      #headlines {
+        bottom: 14px;
+      }
+      .headline {
+        font-size: 29px;
+      }
+      #copies {
+        left: calc(100% - var(--pad) - 158px);
+        width: 158px;
+      }
+      .copy {
+        font-size: 14px;
+      }
+      .panel {
+        bottom: 62px;
+        padding: 18px;
+      }
+    }
+
+    /* Reduced Motion */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+      }
+      .top-reveal, .bottom-reveal {
+        opacity: 1 !important;
+        transform: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="gl" role="img" aria-label="Two pearl hearing aids and their charging case in 3D"></canvas>
+
+    <!-- SVG Leader Lines Layer -->
+    <svg id="leaders" aria-hidden="true"></svg>
+
+    <!-- Main UI Layer -->
+    <div id="ui">
+      <!-- Sound toggle -->
+      <button id="sound-btn" class="interactive top-reveal" type="button" aria-pressed="false" aria-label="Toggle ambient sound">
+        <span>Sound</span>
+        <svg id="sound-wave" viewBox="0 0 32 16" aria-hidden="true">
+          <path id="sound-wave-path" d="M 0 8 L 32 8"></path>
+        </svg>
+      </button>
+
+      <!-- Logo -->
+      <a id="logo" class="top-reveal" href="#top" aria-label="Auvane home">
+        <svg id="logo-mark" viewBox="0 0 26 18" aria-hidden="true">
+          <circle cx="2.5" cy="3" r="1.9" fill="currentColor"></circle>
+          <circle cx="13" cy="3" r="1.9" fill="currentColor"></circle>
+          <circle cx="23.5" cy="3" r="1.9" fill="currentColor"></circle>
+          <circle cx="2.5" cy="15" r="1.9" fill="currentColor"></circle>
+          <circle cx="13" cy="15" r="1.9" fill="currentColor"></circle>
+          <circle cx="23.5" cy="15" r="1.9" fill="currentColor"></circle>
+        </svg>
+        <span>AUVANE</span>
+      </a>
+
+      <!-- Headlines -->
+      <div id="headlines">
+        <h1 class="headline" data-sec="0">Hear the Room<br>Come Alive</h1>
+        <h2 class="headline" data-sec="1">Polished to<br>Disappear</h2>
+        <h2 class="headline" data-sec="2">Adjust With<br>a Fingertip</h2>
+        <h2 class="headline" data-sec="3">Clarity at<br>the Centre</h2>
+      </div>
+
+      <!-- Short copy -->
+      <div id="copies">
+        <p class="copy" data-sec="0">Quiet craft for the<br>voices you love.</p>
+        <p class="copy" data-sec="1">Auvane fits<br>effortlessly into<br>your life.</p>
+        <p class="copy" data-sec="2">Simple, intuitive<br>control for<br>every setting.</p>
+        <p class="copy" data-sec="3">A precision core<br>that keeps<br>every detail real.</p>
+      </div>
+
+      <!-- Dynamic Part Labels & Hotspots -->
+      <div id="labels-layer"></div>
+
+      <!-- Bottom controls -->
+      <div id="specs-wrap" class="bottom-reveal">
+        <button id="specs-btn" type="button" aria-expanded="false" aria-controls="specs-panel">
+          <span class="brk-l">[</span>&nbsp;VIEW SPECS&nbsp;<span class="brk-r">]</span>
+        </button>
+      </div>
+
+      <button id="ask-btn" class="interactive bottom-reveal" type="button" aria-expanded="false" aria-controls="ask-panel">
+        Ask Auvane
+      </button>
+
+      <button id="start-again-btn" type="button" aria-label="Start again from the beginning">[ START AGAIN ]</button>
+    </div>
+
+    <!-- Menu Pill (above UI text) -->
+    <nav id="menu-wrap" class="top-reveal" aria-label="Primary navigation">
+      <div id="menu-pill">
+        <button id="menu-toggle" type="button" aria-expanded="false" aria-controls="menu-drawer">
+          <span>MENU</span>
+          <span class="dots-grid" aria-hidden="true">
+            <i></i><i></i><i></i><i></i><i></i><i></i>
+          </span>
+        </button>
+        <div id="menu-drawer" aria-hidden="true">
+          <div id="menu-drawer-inner">
+            <div id="menu-divider"></div>
+            <div id="menu-links">
+              <button class="menu-link" type="button" data-target="0" tabindex="-1">Home</button>
+              <button class="menu-link" type="button" data-target="0.30" tabindex="-1">Craft</button>
+              <button class="menu-link" type="button" data-target="0.56" tabindex="-1">Controls</button>
+              <button class="menu-link" type="button" data-target="0.82" tabindex="-1">Core</button>
+            </div>
+            <button id="menu-specs-btn" type="button" tabindex="-1">[ VIEW SPECS ]</button>
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <!-- Panels Layer -->
+    <div id="panels-layer">
+      <section id="specs-panel" class="panel" role="dialog" aria-modal="false" aria-labelledby="specs-title" aria-hidden="true">
+        <div class="panel-head">
+          <h3 id="specs-title" class="panel-title">Specifications</h3>
+          <button class="panel-close" type="button" data-close="specs" aria-label="Close specifications" tabindex="-1">&times;</button>
+        </div>
+        <dl class="specs-list">
+          <div class="specs-row"><dt>Shell</dt><dd>Pearl ceramic</dd></div>
+          <div class="specs-row"><dt>Seam</dt><dd>Champagne steel</dd></div>
+          <div class="specs-row"><dt>Weight</dt><dd>2.4 g each</dd></div>
+          <div class="specs-row"><dt>Battery</dt><dd>26 h, 4 more in the case</dd></div>
+          <div class="specs-row"><dt>Water</dt><dd>Rain and sweat proof</dd></div>
+          <div class="specs-row"><dt>Phone</dt><dd>iOS and Android</dd></div>
+        </dl>
+      </section>
+
+      <section id="ask-panel" class="panel" role="dialog" aria-modal="false" aria-labelledby="ask-title" aria-hidden="true">
+        <div class="panel-head">
+          <h3 id="ask-title" class="panel-title">Ask Auvane</h3>
+          <button class="panel-close" type="button" data-close="ask" aria-label="Close Ask Auvane" tabindex="-1">&times;</button>
+        </div>
+        <p id="ask-answer" aria-live="polite">Pick a question to begin.</p>
+        <div id="ask-questions">
+          <button class="ask-q" type="button" data-q="0" tabindex="-1">Will people notice them?</button>
+          <button class="ask-q" type="button" data-q="1" tabindex="-1">How long does a charge last?</button>
+          <button class="ask-q" type="button" data-q="2" tabindex="-1">Can I take calls with them?</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Cursor Sound Hint -->
+    <div id="sound-hint" aria-hidden="true">[ CLICK FOR SOUND ]</div>
+
+    <!-- Slim Custom Scrollbar -->
+    <div id="scrollbar" aria-hidden="true">
+      <div id="scroll-thumb"></div>
+    </div>
+
+    <!-- Loading Screen -->
+    <div id="loader" aria-label="Loading Auvane">
+      <svg viewBox="0 0 150 150" aria-hidden="true">
+        <circle cx="75" cy="75" r="26" fill="none" stroke="#ffd9c2" stroke-width="1" opacity="0.85"></circle>
+        <circle cx="75" cy="75" r="46" fill="none" stroke="#ffd9c2" stroke-width="1" stroke-dasharray="10 8" opacity="0.6"></circle>
+        <circle cx="75" cy="75" r="70" fill="none" stroke="#ffd9c2" stroke-width="1" stroke-dasharray="4 10" opacity="0.4"></circle>
+      </svg>
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+
+    /* ============================================================
+       UTILITIES: MATH, EASING, MONOTONE CUBIC SPLINE
+       ============================================================ */
+    const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const smoothstep = (e0, e1, x) => {
+      const t = clamp((x - e0) / (e1 - e0), 0, 1);
+      return t * t * (3 - 2 * t);
+    };
+    const easeOutExpo = (t) => (t >= 1 ? 1 : 1 - Math.pow(2, -10 * t));
+    const easeInOutExpo = (t) => {
+      if (t <= 0) return 0;
+      if (t >= 1) return 1;
+      return t < 0.5 ? Math.pow(2, 20 * t - 10) / 2 : (2 - Math.pow(2, -20 * t + 10)) / 2;
+    };
+    const easeInOutSine = (t) => -(Math.cos(Math.PI * t) - 1) / 2;
+    const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+
+    // Fritsch-Carlson Monotone Cubic Hermite Spline (no overshoot, no stops at keys)
+    function createMonotoneSpline(keys) {
+      const n = keys.length;
+      const xs = keys.map(k => k[0]);
+      const ys = keys.map(k => k[1]);
+      if (n === 1) return () => ys[0];
+      const dx = new Array(n - 1);
+      const dy = new Array(n - 1);
+      const m = new Array(n - 1);
+      for (let i = 0; i < n - 1; i++) {
+        dx[i] = xs[i + 1] - xs[i];
+        dy[i] = ys[i + 1] - ys[i];
+        m[i] = dy[i] / dx[i];
+      }
+      const c1 = new Array(n);
+      c1[0] = m[0];
+      for (let i = 1; i < n - 1; i++) {
+        if (m[i - 1] * m[i] <= 0) {
+          c1[i] = 0;
+        } else {
+          const common = dx[i - 1] + dx[i];
+          c1[i] = 3 * common / ((common + dx[i]) / m[i - 1] + (common + dx[i - 1]) / m[i]);
+        }
+      }
+      c1[n - 1] = m[n - 2];
+
+      return (x) => {
+        if (x <= xs[0]) return ys[0];
+        if (x >= xs[n - 1]) return ys[n - 1];
+        let low = 0, high = n - 2;
+        while (low <= high) {
+          const mid = (low + high) >> 1;
+          if (xs[mid + 1] < x) low = mid + 1;
+          else if (xs[mid] > x) high = mid - 1;
+          else { low = mid; break; }
+        }
+        const i = low;
+        const h = dx[i];
+        const t = (x - xs[i]) / h;
+        const t2 = t * t;
+        const t3 = t2 * t;
+        return (2 * t3 - 3 * t2 + 1) * ys[i] +
+               (t3 - 2 * t2 + t) * h * c1[i] +
+               (-2 * t3 + 3 * t2) * ys[i + 1] +
+               (t3 - t2) * h * c1[i + 1];
+      };
+    }
+
+    function superellipsePoint(theta, rx, ry, exp) {
+      const ct = Math.cos(theta);
+      const st = Math.sin(theta);
+      const p = 2 / exp;
+      return [
+        Math.sign(ct) * Math.pow(Math.abs(ct), p) * rx,
+        Math.sign(st) * Math.pow(Math.abs(st), p) * ry
+      ];
+    }
+
+    /* ============================================================
+       STATE & CONSTANTS
+       ============================================================ */
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+    window.scrollTo(0, 0);
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const REST_POINTS = [0, 0.30, 0.56, 0.82, 1.0];
+
+    let isPortrait = window.innerWidth < window.innerHeight * 0.95;
+    let unitU = 1;
+    let viewW = window.innerWidth;
+    let viewH = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+
+    // Scroll & spring state
+    let targetP = 0;
+    let p = 0;
+    let pVel = 0;
+    let lastScrollTime = 0;
+    let lastScrollDir = 1;
+    let isGliding = false;
+    let glideStart = 0;
+    let glideDur = 1;
+    let glideFrom = 0;
+    let glideTarget = 0;
+    let glideEase = easeInOutSine;
+
+    // Opening sequence state
+    let appReadyTime = -1;
+    let introCaseRise = reducedMotion ? 1 : 0;
+    let introLidOpen = reducedMotion ? 1 : 0;
+
+    // Start Again animation state
+    let startAgainActive = false;
+    let startAgainTime = 0;
+
+    // Interactive state
+    let pointerX = 0, pointerY = 0; // normalized -1..1
+    let pointerClientX = window.innerWidth * 0.5;
+    let pointerClientY = window.innerHeight * 0.5;
+    let leanX = 0, leanY = 0;
+    let hoverAidInCase = -1; // -1, 0, 1
+    let caseAidLift = [0, 0];
+    let caseDip = 0;
+    let hoverCore = false;
+    let coreFlare = 0;
+
+    // Touch controls state
+    let volumeLevel = 3; // 1..5
+    let modeIndex = 0;   // 0=ROOM MODE, 1=MODE: CAFE, 2=MODE: MUSIC
+    let phoneLinked = false;
+    let hoveredControl = null; // 'volume' | 'mode' | 'link' | null
+    let touchTurnX = 0, touchTurnY = 0;
+    let touchTurnTargetX = 0, touchTurnTargetY = 0;
+
+    // Sound state
+    let audioCtx = null;
+    let masterGain = null;
+    let lpFilter = null;
+    let soundOn = false;
+    let soundEverUsed = false;
+    let audioLevel = 0;
+    let audioLevelTarget = 0;
+    const modeCutoffs = [760, 420, 1900];
+
+    /* ============================================================
+       THREE.JS RENDERER, SCENE, CAMERA
+       ============================================================ */
+    const canvas = document.getElementById('gl');
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance'
+    });
+    renderer.toneMapping = THREE.AgXToneMapping;
+    renderer.toneMappingExposure = 1.3;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.setClearColor(0x1c1413, 1);
+
+    const scene = new THREE.Scene();
+
+    // Camera FOV 26 deg placed so 10 world units fill screen height
+    const FOV = 26;
+    const CAM_Z = 5 / Math.tan(THREE.MathUtils.degToRad(FOV * 0.5));
+    const camera = new THREE.PerspectiveCamera(FOV, viewW / viewH, 0.5, 100);
+    camera.position.set(0, 0, CAM_Z);
+    camera.lookAt(0, 0, 0);
+
+    /* ============================================================
+       PROCEDURAL ENVIRONMENT (PMREMGenerator)
+       ============================================================ */
+    function buildEnvironment() {
+      const envScene = new THREE.Scene();
+      envScene.background = new THREE.Color('#1d1411');
+
+      const addSoftbox = (color, intensity, w, h, pos, lookAtPos = [0, 0, 0]) => {
+        const geo = new THREE.PlaneGeometry(w, h);
+        const col = new THREE.Color(color).multiplyScalar(intensity);
+        const mat = new THREE.MeshBasicMaterial({ color: col, side: THREE.DoubleSide });
+        const mesh = new THREE.Mesh(geo, mat);
+        mesh.position.set(pos[0], pos[1], pos[2]);
+        mesh.lookAt(lookAtPos[0], lookAtPos[1], lookAtPos[2]);
+        envScene.add(mesh);
+      };
+
+      // Large warm white above left (7.5)
+      addSoftbox('#fff3ea', 7.5, 16, 12, [-10, 11, 7]);
+      // Tall one right (5)
+      addSoftbox('#ffd8be', 5.0, 6, 18, [13, 2, 3]);
+      // Narrow one left (3.2)
+      addSoftbox('#ffefe3', 3.2, 4, 15, [-12, 0, -2]);
+      // Dim one below (1.5)
+      addSoftbox('#7a5748', 1.5, 18, 12, [0, -12, 2]);
+      // Strip behind above (5.5)
+      addSoftbox('#fff2e8', 5.5, 22, 4, [0, 11, -11]);
+      // Weak brown wall in front (0.9)
+      addSoftbox('#4d3830', 0.9, 26, 18, [0, 0, 16]);
+
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      pmrem.compileEquirectangularShader();
+      const rt = pmrem.fromScene(envScene, 0.04);
+      scene.environment = rt.texture;
+      scene.environmentIntensity = 0.62;
+      pmrem.dispose();
+    }
+    buildEnvironment();
+
+    // Direct lights
+    const keyLight = new THREE.DirectionalLight('#fff0e4', 1.05);
+    keyLight.position.set(-4, 6, 7);
+    scene.add(keyLight);
+
+    const rimLight = new THREE.DirectionalLight('#ffc7a4', 1.3);
+    rimLight.position.set(8, 2, -3);
+    scene.add(rimLight);
+
+    /* ============================================================
+       BACKGROUND SHADERS: BASE, RINGS, GRID, DUST, BOKEH, LINES
+       ============================================================ */
+    const bgUniforms = {
+      uTime: { value: 0 },
+      uRes: { value: new THREE.Vector2(viewW, viewH) },
+      uRingsAlpha: { value: 1 },
+      uGridAlpha: { value: 0 },
+      uAudio: { value: 0 },
+      uRingExpand: { value: 1 },
+      uBurst: { value: -1 }
+    };
+
+    const bgQuad = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial({
+        uniforms: bgUniforms,
+        depthTest: false,
+        depthWrite: false,
+        vertexShader: /* glsl */`
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = vec4(position.xy, 0.9999, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */`
+          precision highp float;
+          varying vec2 vUv;
+          uniform float uTime;
+          uniform vec2 uRes;
+          uniform float uRingsAlpha;
+          uniform float uGridAlpha;
+          uniform float uAudio;
+          uniform float uRingExpand;
+          uniform float uBurst;
+
+          float hash(vec2 p) {
+            return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+          }
+          float noise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            float a = hash(i);
+            float b = hash(i + vec2(1.0, 0.0));
+            float c = hash(i + vec2(0.0, 1.0));
+            float d = hash(i + vec2(1.0, 1.0));
+            return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+          }
+
+          void main() {
+            float aspect = uRes.x / max(uRes.y, 1.0);
+            vec2 p = (vUv - 0.5) * vec2(aspect, 1.0);
+
+            // Base espresso room
+            vec3 col = vec3(0.079, 0.056, 0.052);
+            float vig = 1.0 - smoothstep(0.25, 1.15, length(p * vec2(0.75, 1.0)));
+            col *= mix(0.68, 1.05, vig);
+
+            // Soft sound rings (section 1)
+            if (uRingsAlpha > 0.001) {
+              float r = length(p);
+              float wobble = (noise(p * 3.2 + vec2(uTime * 0.08, -uTime * 0.06)) - 0.5) * 0.035;
+              float rr = r + wobble;
+              float wave = sin(25.0 * rr - 0.7 * uTime);
+              wave = smoothstep(-0.3, 0.9, wave);
+              wave = pow(wave, 1.6);
+
+              float ringEnv = smoothstep(0.13, 0.34, r) * (1.0 - smoothstep(0.62, 1.22, r));
+              float sideBias = mix(0.32, 1.0, abs(normalize(p + 0.0001).x));
+              float expandMask = 1.0 - smoothstep(uRingExpand * 1.15 - 0.15, uRingExpand * 1.15 + 0.05, r);
+              float pool = smoothstep(0.10, 0.28, r);
+
+              vec3 ringCol = vec3(0.24, 0.155, 0.115) * (1.0 + uAudio * 0.85);
+              col += ringCol * wave * ringEnv * sideBias * expandMask * pool * uRingsAlpha * 0.95;
+            }
+
+            // Faint copper triangle grid (after section 1)
+            if (uGridAlpha > 0.001) {
+              vec2 gp = p * 4.6;
+              // Slight tilt & perspective
+              float ca = cos(0.14), sa = sin(0.14);
+              gp = mat2(ca, -sa, sa, ca) * gp;
+              gp /= (1.0 + p.y * 0.12);
+              gp += vec2(uTime * 0.03, -uTime * 0.02);
+
+              float d1 = abs(fract(gp.y) - 0.5);
+              float d2 = abs(fract(gp.x * 0.866025 + gp.y * 0.5) - 0.5);
+              float d3 = abs(fract(gp.x * 0.866025 - gp.y * 0.5) - 0.5);
+              float d = min(min(d1, d2), d3);
+              float line = 1.0 - smoothstep(0.0, 0.018, d);
+              float gMask = smoothstep(1.1, 0.18, length(p * vec2(0.7, 1.0)));
+              col += vec3(0.65, 0.42, 0.30) * line * 0.065 * gMask * uGridAlpha;
+            }
+
+            // Start Again burst ring
+            if (uBurst >= 0.0 && uBurst <= 1.2) {
+              float br = length(p);
+              float rad = uBurst * 1.45;
+              float ring = exp(-pow((br - rad) * 18.0, 2.0));
+              float fade = 1.0 - smoothstep(0.5, 1.15, uBurst);
+              col += vec3(1.0, 0.86, 0.76) * ring * fade * 0.9;
+            }
+
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `
+      })
+    );
+    bgQuad.frustumCulled = false;
+    bgQuad.renderOrder = -10;
+    scene.add(bgQuad);
+
+    // 2,400 twinkling dust points gathered on the rings
+    const dustCount = 2400;
+    const dustPos = new Float32Array(dustCount * 3);
+    const dustSeed = new Float32Array(dustCount);
+    for (let i = 0; i < dustCount; i++) {
+      const r = lerp(1.5, 7.6, Math.pow(Math.random(), 0.85));
+      // Bias towards left and right
+      let angle = Math.random() * Math.PI * 2;
+      if (Math.random() < 0.72) {
+        angle = (Math.random() < 0.5 ? 0 : Math.PI) + (Math.random() - 0.5) * 1.65;
+      }
+      dustPos[i * 3] = Math.cos(angle) * r * 1.12;
+      dustPos[i * 3 + 1] = Math.sin(angle) * r * 0.78;
+      dustPos[i * 3 + 2] = (Math.random() - 0.5) * 4 - 4;
+      dustSeed[i] = Math.random() * Math.PI * 2;
+    }
+    const dustGeo = new THREE.BufferGeometry();
+    dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+    dustGeo.setAttribute('aSeed', new THREE.BufferAttribute(dustSeed, 1));
+    const dustMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uAlpha: { value: 1 },
+        uAudio: { value: 0 },
+        uDpr: { value: dpr }
+      },
+      vertexShader: /* glsl */`
+        attribute float aSeed;
+        uniform float uTime;
+        uniform float uDpr;
+        varying float vTwinkle;
+        void main() {
+          vec3 pos = position;
+          pos.y += sin(uTime * 0.25 + aSeed) * 0.08;
+          pos.x += cos(uTime * 0.2 + aSeed * 1.3) * 0.06;
+          vTwinkle = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * 1.7 + aSeed * 3.1), 2.0);
+          vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = (1.8 + fract(aSeed * 7.3) * 1.6) * uDpr * (18.0 / -mv.z);
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uAlpha;
+        uniform float uAudio;
+        varying float vTwinkle;
+        void main() {
+          float d = length(gl_PointCoord - 0.5);
+          if (d > 0.5) discard;
+          float s = smoothstep(0.5, 0.0, d);
+          gl_FragColor = vec4(1.0, 0.8, 0.68, s * vTwinkle * uAlpha * (0.42 + uAudio * 0.45));
+        }
+      `
+    });
+    const dustPoints = new THREE.Points(dustGeo, dustMat);
+    dustPoints.renderOrder = -6;
+    scene.add(dustPoints);
+
+    // 60 large soft bokeh dots drifting upward (after section 1)
+    const bokehCount = 60;
+    const bokehPos = new Float32Array(bokehCount * 3);
+    const bokehSeed = new Float32Array(bokehCount);
+    for (let i = 0; i < bokehCount; i++) {
+      bokehPos[i * 3] = (Math.random() - 0.5) * 19;
+      bokehPos[i * 3 + 1] = (Math.random() - 0.5) * 12;
+      bokehPos[i * 3 + 2] = -3 - Math.random() * 5;
+      bokehSeed[i] = Math.random();
+    }
+    const bokehGeo = new THREE.BufferGeometry();
+    bokehGeo.setAttribute('position', new THREE.BufferAttribute(bokehPos, 3));
+    bokehGeo.setAttribute('aSeed', new THREE.BufferAttribute(bokehSeed, 1));
+    const bokehMat = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      uniforms: {
+        uTime: { value: 0 },
+        uAlpha: { value: 0 },
+        uDpr: { value: dpr }
+      },
+      vertexShader: /* glsl */`
+        attribute float aSeed;
+        uniform float uTime;
+        uniform float uDpr;
+        varying float vAlpha;
+        void main() {
+          vec3 pos = position;
+          pos.y = mod(pos.y + 6.5 + uTime * (0.14 + aSeed * 0.18), 13.0) - 6.5;
+          pos.x += sin(uTime * 0.25 + aSeed * 6.2831) * 0.35;
+          vAlpha = 0.08 + 0.16 * aSeed;
+          vec4 mv = modelViewMatrix * vec4(pos, 1.0);
+          gl_Position = projectionMatrix * mv;
+          gl_PointSize = (18.0 + aSeed * 36.0) * uDpr;
+        }
+      `,
+      fragmentShader: /* glsl */`
+        uniform float uAlpha;
+        varying float vAlpha;
+        void main() {
+          float d = length(gl_PointCoord - 0.5);
+          if (d > 0.5) discard;
+          float s = pow(smoothstep(0.5, 0.0, d), 2.2);
+          gl_FragColor = vec4(1.0, 0.82, 0.7, s * vAlpha * uAlpha);
+        }
+      `
+    });
+    const bokehPoints = new THREE.Points(bokehGeo, bokehMat);
+    bokehPoints.renderOrder = -7;
+    scene.add(bokehPoints);
+
+    // Four bundles of 6 sweeping copper light lines
+    const lightLinesGroup = new THREE.Group();
+    const lineSweeps = [];
+    for (let b = 0; b < 4; b++) {
+      const yBase = (b - 1.5) * 2.1;
+      const mat = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        uniforms: {
+          uProg: { value: 0 },
+          uAlpha: { value: 0.22 }
+        },
+        vertexShader: /* glsl */`
+          varying float vT;
+          void main() {
+            vT = uv.x;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */`
+          uniform float uProg;
+          uniform float uAlpha;
+          varying float vT;
+          void main() {
+            float d = abs(vT - uProg);
+            float a = smoothstep(0.26, 0.0, d) * smoothstep(0.0, 0.12, vT) * smoothstep(1.0, 0.88, vT);
+            gl_FragColor = vec4(0.95, 0.7, 0.55, a * uAlpha);
+          }
+        `
+      });
+      for (let s = 0; s < 6; s++) {
+        const pts = [];
+        for (let k = 0; k <= 32; k++) {
+          const t = k / 32;
+          const x = lerp(-12, 12, t);
+          const y = yBase + Math.sin(t * Math.PI + b) * 1.4 + (s - 2.5) * 0.09;
+          pts.push(new THREE.Vector3(x, y, -4.5));
+        }
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const geo = new THREE.TubeGeometry(curve, 32, 0.006, 4, false);
+        lightLinesGroup.add(new THREE.Mesh(geo, mat));
+      }
+      lineSweeps.push({ mat, offset: b * 0.25 });
+    }
+    lightLinesGroup.renderOrder = -5;
+    scene.add(lightLinesGroup);
+
+    /* ============================================================
+       FOREGROUND SHADERS: SCROLL PROGRESS ARC & FILM GRAIN
+       ============================================================ */
+    const fgUniforms = {
+      uTime: { value: 0 },
+      uRes: { value: new THREE.Vector2(viewW, viewH) },
+      uArcAlpha: { value: 0 },
+      uArcLen: { value: 0 },
+      uArcRadius: { value: 0.36 },
+      uDpr: { value: dpr }
+    };
+
+    const fgQuad = new THREE.Mesh(
+      new THREE.PlaneGeometry(2, 2),
+      new THREE.ShaderMaterial({
+        uniforms: fgUniforms,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+        vertexShader: /* glsl */`
+          varying vec2 vUv;
+          void main() {
+            vUv = uv;
+            gl_Position = vec4(position.xy, -0.9999, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */`
+          precision highp float;
+          varying vec2 vUv;
+          uniform float uTime;
+          uniform vec2 uRes;
+          uniform float uArcAlpha;
+          uniform float uArcLen;
+          uniform float uArcRadius;
+          uniform float uDpr;
+
+          float hash(vec2 p) {
+            return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+          }
+
+          void main() {
+            float aspect = uRes.x / max(uRes.y, 1.0);
+            vec2 p = (vUv - 0.5) * vec2(aspect, 1.0);
+            vec3 outCol = vec3(0.0);
+            float outA = 0.0;
+
+            // Scroll arc starting at 12 o'clock clockwise
+            if (uArcAlpha > 0.001 && uArcLen > 0.001) {
+              float r = length(p);
+              // Angle from 12 o'clock clockwise: 0..2pi
+              float ang = atan(p.x, p.y);
+              if (ang < 0.0) ang += 6.28318530718;
+              float prog = ang / 6.28318530718;
+
+              float px = 1.0 / max(uRes.y, 1.0);
+              float dist = abs(r - uArcRadius);
+              float line = 1.0 - smoothstep(px * 0.4, px * 1.45, dist);
+              float glow = exp(-dist * 95.0) * 0.3;
+
+              float arcMask = step(prog, uArcLen) * smoothstep(0.0, max(uArcLen * 0.72, 0.001), prog);
+              float a = (line + glow) * arcMask * uArcAlpha;
+
+              // Bright tip dot
+              float tipAng = uArcLen * 6.28318530718;
+              vec2 tip = vec2(sin(tipAng), cos(tipAng)) * uArcRadius;
+              float td = length(p - tip);
+              float tipDot = smoothstep(px * 5.0, px * 1.2, td) + exp(-td * 75.0) * 0.55;
+              a = clamp(a + tipDot * uArcAlpha * smoothstep(0.0, 0.02, uArcLen), 0.0, 1.0);
+
+              outCol = vec3(1.0, 0.86, 0.76);
+              outA = a;
+            }
+
+            // Very fine film grain +-1.7%
+            float g = (hash(vUv * uRes + fract(uTime) * 100.0) - 0.5) * 0.034;
+            outCol += g;
+            outA = max(outA, abs(g));
+
+            gl_FragColor = vec4(outCol, outA);
+          }
+        `
+      })
+    );
+    fgQuad.frustumCulled = false;
+    fgQuad.renderOrder = 20;
+    scene.add(fgQuad);
+
+    /* ============================================================
+       SHARED MATERIALS
+       ============================================================ */
+    const matPearl = new THREE.MeshPhysicalMaterial({
+      color: 0xd5d1cf,
+      roughness: 0.36,
+      metalness: 0.02,
+      clearcoat: 0.55,
+      clearcoatRoughness: 0.22,
+      envMapIntensity: 0.8
+    });
+
+    const matMetal = new THREE.MeshStandardMaterial({
+      color: 0xe3c8b4,
+      metalness: 1.0,
+      roughness: 0.27,
+      envMapIntensity: 1.25
+    });
+
+    const matSiliconeA = new THREE.MeshStandardMaterial({
+      color: 0xdcd4ce,
+      roughness: 0.3,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 1.0
+    });
+
+    const matSiliconeB = matSiliconeA.clone();
+
+    const matPearlB = matPearl.clone();
+    const matMetalB = matMetal.clone();
+
+    const matLedWarm = new THREE.MeshBasicMaterial({ color: new THREE.Color('#fff2e4') });
+    const matDarkWell = new THREE.MeshStandardMaterial({ color: 0x221a17, roughness: 0.75, metalness: 0.2 });
+    const matCapLining = new THREE.MeshStandardMaterial({ color: 0x6f6560, roughness: 0.58, metalness: 0.1 });
+    const matCopperDisc = new THREE.MeshStandardMaterial({ color: 0xa98c79, roughness: 0.32, metalness: 0.88 });
+    const matGroove = new THREE.MeshStandardMaterial({ color: 0x2f2622, roughness: 0.65, metalness: 0.2 });
+    const matGoldChip = new THREE.MeshStandardMaterial({ color: 0xc99a4e, roughness: 0.28, metalness: 0.94 });
+
+    /* ============================================================
+       PROCEDURAL HEARING AID BUILDER
+       ============================================================ */
+    const bodySpinePts = [
+      new THREE.Vector3(0.74, 1.62, 0),
+      new THREE.Vector3(0.36, 1.12, 0),
+      new THREE.Vector3(0.06, 0.46, 0),
+      new THREE.Vector3(-0.10, -0.30, 0),
+      new THREE.Vector3(-0.09, -1.20, 0)
+    ];
+    const bodyCurve = new THREE.CatmullRomCurve3(bodySpinePts, false, 'centripetal');
+
+    const hwKeys = [[0, 0.35], [0.25, 0.505], [0.5, 0.60], [0.75, 0.625], [1, 0.59]];
+    const hdKeys = [[0, 0.34], [0.25, 0.455], [0.5, 0.51], [0.75, 0.53], [1, 0.51]];
+    const hwSpline = createMonotoneSpline(hwKeys);
+    const hdSpline = createMonotoneSpline(hdKeys);
+
+    // Wire curves
+    const wornPts = [
+      new THREE.Vector3(0.74, 1.62, 0), new THREE.Vector3(0.90, 1.93, 0),
+      new THREE.Vector3(1.08, 2.10, 0), new THREE.Vector3(1.33, 2.10, 0),
+      new THREE.Vector3(1.62, 1.84, 0), new THREE.Vector3(1.90, 1.30, 0),
+      new THREE.Vector3(2.02, 0.70, 0), new THREE.Vector3(2.04, 0.12, 0)
+    ];
+    const storedPts = [
+      new THREE.Vector3(0.74, 1.62, 0), new THREE.Vector3(0.87, 1.88, 0),
+      new THREE.Vector3(1.00, 1.98, 0), new THREE.Vector3(1.13, 1.91, 0),
+      new THREE.Vector3(1.26, 1.56, 0), new THREE.Vector3(1.32, 1.12, 0),
+      new THREE.Vector3(1.33, 0.66, 0), new THREE.Vector3(1.33, 0.16, 0)
+    ];
+    const wornCurve = new THREE.CatmullRomCurve3(wornPts, false, 'centripetal');
+    const storedCurve = new THREE.CatmullRomCurve3(storedPts, false, 'centripetal');
+
+    function buildBodySectionGeometry(tStart, tEnd, segsU, segsV, sideMode, capStart, capEnd, insetScale = 1) {
+      // sideMode: 'shellFront' | 'shellBack' | 'seam'
+      const positions = [];
+      const uvs = [];
+      const indices = [];
+
+      const exp = 2.35;
+      const rings = segsU + 1;
+      const cols = segsV + 1;
+
+      for (let i = 0; i <= segsU; i++) {
+        const u = i / segsU;
+        const t = lerp(tStart, tEnd, u);
+        const pt = bodyCurve.getPoint(t);
+        const tan = bodyCurve.getTangent(t).normalize();
+        // Normal in XY plane perpendicular to tangent
+        const nx = tan.y;
+        const ny = -tan.x;
+
+        let hw = hwSpline(t) * insetScale;
+        let hd = hdSpline(t) * insetScale;
+
+        // Round caps at actual ends of body (t=0 or t=1)
+        if (capStart && t < 0.08) {
+          const ct = t / 0.08;
+          const cap = Math.sqrt(Math.max(0.02, 1 - Math.pow(1 - ct, 2)));
+          hw *= cap; hd *= cap;
+        }
+        if (capEnd && t > 0.92) {
+          const ct = (1 - t) / 0.08;
+          const cap = Math.sqrt(Math.max(0.02, 1 - Math.pow(1 - ct, 2)));
+          hw *= cap; hd *= cap;
+        }
+
+        for (let j = 0; j <= segsV; j++) {
+          const v = j / segsV;
+          let theta = v * Math.PI * 2;
+          if (sideMode === 'seam') {
+            // Narrow band at +-24% depth
+            const p0 = superellipsePoint(v * Math.PI * 2, hw, hd, exp);
+            const zBand = clamp(p0[1], -hd * 0.24, hd * 0.24);
+            const sx = pt.x + nx * p0[0] * 0.96;
+            const sy = pt.y + ny * p0[0] * 0.96;
+            positions.push(sx, sy, zBand);
+            uvs.push(u, v);
+          } else {
+            const p0 = superellipsePoint(theta, hw, hd, exp);
+            const zVal = p0[1];
+            const clampedZ = sideMode === 'shellFront'
+              ? Math.max(zVal, hd * 0.22)
+              : Math.min(zVal, -hd * 0.22);
+            positions.push(pt.x + nx * p0[0], pt.y + ny * p0[0], clampedZ);
+            uvs.push(u, v);
+          }
+        }
+      }
+
+      for (let i = 0; i < segsU; i++) {
+        for (let j = 0; j < segsV; j++) {
+          const a = i * cols + j;
+          const b = a + 1;
+          const c = (i + 1) * cols + j;
+          const d = c + 1;
+          indices.push(a, c, b, b, c, d);
+        }
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(indices);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    function buildEarBudGeometry() {
+      const pts = [
+        new THREE.Vector2(0.055, 0.0),
+        new THREE.Vector2(0.065, -0.08),
+        new THREE.Vector2(0.24, -0.14),
+        new THREE.Vector2(0.26, -0.22),
+        new THREE.Vector2(0.325, -0.28),
+        new THREE.Vector2(0.33, -0.37),
+        new THREE.Vector2(0.39, -0.44),
+        new THREE.Vector2(0.36, -0.53),
+        new THREE.Vector2(0.16, -0.57),
+        new THREE.Vector2(0.075, -0.57),
+        new THREE.Vector2(0.075, -0.42),
+        new THREE.Vector2(0.0, -0.42)
+      ];
+      return new THREE.LatheGeometry(pts, 28);
+    }
+
+    function createCoreMaterial() {
+      return new THREE.ShaderMaterial({
+        uniforms: {
+          uTime: { value: 0 },
+          uGlow: { value: 0 }
+        },
+        vertexShader: /* glsl */`
+          varying vec2 vUv;
+          varying vec3 vNorm;
+          void main() {
+            vUv = uv;
+            vNorm = normalize(normalMatrix * normal);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }
+        `,
+        fragmentShader: /* glsl */`
+          precision highp float;
+          varying vec2 vUv;
+          varying vec3 vNorm;
+          uniform float uTime;
+          uniform float uGlow;
+
+          float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+          float noise(vec2 p) {
+            vec2 i = floor(p);
+            vec2 f = fract(p);
+            f = f * f * (3.0 - 2.0 * f);
+            return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),
+                       mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+          }
+          float fbm(vec2 p) {
+            float v = 0.0, a = 0.5;
+            for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.02; a *= 0.5; }
+            return v;
+          }
+
+          void main() {
+            vec2 p = (vUv - 0.5) * 3.8;
+            vec2 q = vec2(fbm(p + uTime * 0.14), fbm(p + vec2(5.2, 1.3) - uTime * 0.1));
+            float m = fbm(p + q * 1.9);
+            float vein = smoothstep(0.45, 0.65, abs(sin(m * 10.0 + p.x * 2.0)));
+            vec3 cream = vec3(1.0, 0.955, 0.9);
+            vec3 copper = vec3(0.88, 0.64, 0.49);
+            vec3 col = mix(copper, cream, vein);
+            float bright = 0.65 + uGlow * 1.35;
+            gl_FragColor = vec4(col * bright, 1.0);
+          }
+        `
+      });
+    }
+
+    function createHaloTexture() {
+      const c = document.createElement('canvas');
+      c.width = 128; c.height = 128;
+      const ctx = c.getContext('2d');
+      const g = ctx.createRadialGradient(64, 64, 2, 64, 64, 64);
+      g.addColorStop(0, 'rgba(255, 196, 154, 0.95)');
+      g.addColorStop(0.3, 'rgba(255, 196, 154, 0.35)');
+      g.addColorStop(1, 'rgba(255, 196, 154, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 128, 128);
+      return new THREE.CanvasTexture(c);
+    }
+    const haloTex = createHaloTexture();
+
+    function createHearingAid(isHero) {
+      const root = new THREE.Group();
+      const pivotGroup = new THREE.Group();
+      root.add(pivotGroup);
+
+      const pearlMat = isHero ? matPearl : matPearlB;
+      const metalMat = isHero ? matMetal : matMetalB;
+      const silMat = isHero ? matSiliconeA : matSiliconeB;
+
+      const splitT = isHero ? 0.83 : 1.0;
+
+      // Upper body pearl shells merged
+      const pearlFront = buildBodySectionGeometry(0, splitT, 34, 28, 'shellFront', true, !isHero);
+      const pearlBack = buildBodySectionGeometry(0, splitT, 34, 28, 'shellBack', true, !isHero);
+      const pearlMesh = new THREE.Mesh(mergeGeometries([pearlFront, pearlBack], false), pearlMat);
+      pivotGroup.add(pearlMesh);
+
+      // Seam band
+      const seamGeo = buildBodySectionGeometry(0, splitT, 34, 28, 'seam', true, !isHero, 0.985);
+      const seamMesh = new THREE.Mesh(seamGeo, metalMat);
+      pivotGroup.add(seamMesh);
+
+      // Silicone collar at top end
+      const collarGeo = new THREE.CylinderGeometry(0.08, 0.13, 0.16, 16);
+      const collar = new THREE.Mesh(collarGeo, silMat);
+      collar.position.set(0.74, 1.66, 0);
+      collar.rotation.z = -0.58;
+      pivotGroup.add(collar);
+
+      // Wire (morphed smoothly each frame)
+      const wireGeo = new THREE.TubeGeometry(wornCurve, 64, 0.052, 10, false);
+      const wireMesh = new THREE.Mesh(wireGeo, silMat);
+      pivotGroup.add(wireMesh);
+
+      // Ear bud
+      const budGeo = buildEarBudGeometry();
+      const budMesh = new THREE.Mesh(budGeo, silMat);
+      pivotGroup.add(budMesh);
+
+      // Status LEDs (front & back near bottom)
+      const ledGeo = new THREE.SphereGeometry(0.034, 12, 12);
+      const ledPos = bodyCurve.getPoint(0.80);
+      const ledF = new THREE.Mesh(ledGeo, matLedWarm);
+      ledF.position.set(ledPos.x, ledPos.y, hdSpline(0.8) + 0.01);
+      const ledB = ledF.clone();
+      ledB.position.z = -hdSpline(0.8) - 0.01;
+      pivotGroup.add(ledF, ledB);
+
+      // Three touch dots along inner seam (20%, 50%, 72%)
+      const touchGeo = new THREE.SphereGeometry(0.03, 10, 10);
+      const touchAnchors = [];
+      [0.20, 0.50, 0.72].forEach(t => {
+        const pt = bodyCurve.getPoint(t);
+        const tan = bodyCurve.getTangent(t).normalize();
+        const nx = tan.y, ny = -tan.x;
+        const hw = hwSpline(t);
+        const dot = new THREE.Mesh(touchGeo, matLedWarm);
+        dot.position.set(pt.x - nx * (hw + 0.01), pt.y - ny * (hw + 0.01), 0);
+        pivotGroup.add(dot);
+        touchAnchors.push(dot);
+      });
+
+      // Anchor objects for labels
+      const pearlAnchor = new THREE.Object3D();
+      pearlAnchor.position.set(0.02, 0.55, 0.52);
+      pivotGroup.add(pearlAnchor);
+
+      const wireAnchor = new THREE.Object3D();
+      wireAnchor.position.set(1.75, 1.48, 0);
+      pivotGroup.add(wireAnchor);
+
+      // Hero Aid A cut-open internals
+      let internals = null;
+      if (isHero) {
+        const cutPt = bodyCurve.getPoint(splitT);
+        const cutTan = bodyCurve.getTangent(splitT).normalize();
+        const cutGroup = new THREE.Group();
+        cutGroup.position.copy(cutPt);
+        cutGroup.rotation.z = Math.atan2(cutTan.x, -cutTan.y);
+
+        // Dark well inside upper body cut
+        const well = new THREE.Mesh(new THREE.CylinderGeometry(0.46, 0.46, 0.14, 24), matDarkWell);
+        well.scale.set(1.0, 1.0, 0.85);
+        well.position.y = 0.02;
+        cutGroup.add(well);
+
+        // Metal rim on upper body cut
+        const rimGeo = new THREE.TorusGeometry(0.51, 0.035, 10, 32);
+        const upperRim = new THREE.Mesh(rimGeo, metalMat);
+        upperRim.rotation.x = Math.PI / 2;
+        upperRim.scale.set(1.06, 0.86, 1.0);
+        cutGroup.add(upperRim);
+
+        // 1. Core (glowing animated marble lens)
+        const coreGroup = new THREE.Group();
+        const coreMat = createCoreMaterial();
+        const coreMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.20, 0.20, 0.15, 28), coreMat);
+        coreMesh.scale.set(1.0, 1.0, 0.85);
+        coreGroup.add(coreMesh);
+
+        const halo = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: haloTex,
+          color: 0xffc49a,
+          transparent: true,
+          opacity: 0,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        }));
+        halo.scale.set(3, 3, 1);
+        coreGroup.add(halo);
+
+        const coreLight = new THREE.PointLight('#ffc9a0', 0, 5.5);
+        coreGroup.add(coreLight);
+        cutGroup.add(coreGroup);
+
+        // 2. Disc stack (5 discs + 2 steps + 7 rim blocks + 6 rings)
+        const discGroup = new THREE.Group();
+        for (let i = 0; i < 5; i++) {
+          const r = i % 2 === 0 ? 0.50 : 0.475;
+          const d = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.04, 32), i % 2 === 0 ? matCopperDisc : matGroove);
+          d.position.y = -i * 0.052;
+          d.scale.set(1, 1, 0.88);
+          discGroup.add(d);
+        }
+        for (let i = 0; i < 2; i++) {
+          const step = new THREE.Mesh(new THREE.CylinderGeometry(0.3 - i * 0.08, 0.3 - i * 0.08, 0.04, 24), matGroove);
+          step.position.y = 0.04 + i * 0.035;
+          discGroup.add(step);
+        }
+        for (let i = 0; i < 7; i++) {
+          const a = (i / 7) * Math.PI * 2;
+          const blk = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.05), matCopperDisc);
+          blk.position.set(Math.cos(a) * 0.48, -0.1, Math.sin(a) * 0.42);
+          blk.rotation.y = -a;
+          discGroup.add(blk);
+        }
+        for (let i = 0; i < 6; i++) {
+          const ring = new THREE.Mesh(new THREE.TorusGeometry(0.12 + i * 0.055, 0.008, 6, 28), matMetal);
+          ring.rotation.x = Math.PI / 2;
+          ring.position.y = 0.025;
+          ring.scale.set(1, 0.88, 1);
+          discGroup.add(ring);
+        }
+        cutGroup.add(discGroup);
+
+        // 3. Chip (rounded gold plate + 6 dark pins)
+        const chipGroup = new THREE.Group();
+        const chipPlate = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.05, 0.54), matGoldChip);
+        chipGroup.add(chipPlate);
+        for (let i = 0; i < 6; i++) {
+          const pin = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.04, 0.06), matGroove);
+          pin.position.set(i < 3 ? -0.22 : 0.22, -0.02, ((i % 3) - 1) * 0.18);
+          chipGroup.add(pin);
+        }
+        cutGroup.add(chipGroup);
+
+        // 4. Cap (lower end of body)
+        const capGroup = new THREE.Group();
+        const capF = buildBodySectionGeometry(splitT, 1.0, 10, 28, 'shellFront', false, true);
+        const capB = buildBodySectionGeometry(splitT, 1.0, 10, 28, 'shellBack', false, true);
+        const capMesh = new THREE.Mesh(mergeGeometries([capF, capB], false), pearlMat);
+        capMesh.position.sub(cutPt);
+        capMesh.rotation.z = -cutGroup.rotation.z;
+        capGroup.add(capMesh);
+
+        const capRim = upperRim.clone();
+        capGroup.add(capRim);
+
+        const capLining = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.06, 24), matCapLining);
+        capLining.scale.set(1, 1, 0.85);
+        capLining.position.y = -0.02;
+        capGroup.add(capLining);
+        cutGroup.add(capGroup);
+
+        pivotGroup.add(cutGroup);
+        internals = { cutGroup, coreGroup, coreMat, coreMesh, halo, coreLight, discGroup, chipGroup, capGroup, cutPt };
+      }
+
+      // Function to morph wire between stored (0) and worn (1)
+      let lastWireMorph = -1;
+      function updateWire(morph, isStoredMirror) {
+        if (Math.abs(morph - lastWireMorph) > 0.002) {
+          lastWireMorph = morph;
+          const pts = [];
+          for (let i = 0; i < 8; i++) {
+            pts.push(new THREE.Vector3().lerpVectors(storedPts[i], wornPts[i], morph));
+          }
+          const c = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+          const oldGeo = wireMesh.geometry;
+          wireMesh.geometry = new THREE.TubeGeometry(c, 64, 0.052, 10, false);
+          oldGeo.dispose();
+
+          const endPt = c.getPoint(1);
+          budMesh.position.copy(endPt);
+          const bs = lerp(0.96, 1.0, morph);
+          budMesh.scale.set(bs, bs, bs);
+          const sideRot = lerp(isStoredMirror * 1.02, 0, morph);
+          budMesh.rotation.set(0, sideRot, Math.PI * 0.5 - 0.12);
+        }
+      }
+      updateWire(1, isHero ? 1 : -1);
+
+      return {
+        root,
+        pivotGroup,
+        pearlMat,
+        metalMat,
+        silMat,
+        wireMesh,
+        budMesh,
+        touchAnchors,
+        pearlAnchor,
+        wireAnchor,
+        internals,
+        updateWire
+      };
+    }
+
+    const aidA = createHearingAid(true);
+    const aidB = createHearingAid(false);
+    // Mirror aid B visually for symmetry
+    aidB.pivotGroup.scale.x = -1;
+
+    /* ============================================================
+       PROCEDURAL CHARGING CASE
+       ============================================================ */
+    const caseRoot = new THREE.Group();
+    const caseGroup = new THREE.Group();
+    caseRoot.add(caseGroup);
+
+    const caseBuildUniform = { value: 1.0 }; // 0=edges only, 1=solid pearl
+
+    function makeSuperellipseShape(rx, ry, exp, segs = 64) {
+      const shape = new THREE.Shape();
+      for (let i = 0; i <= segs; i++) {
+        const th = (i / segs) * Math.PI * 2;
+        const [x, y] = superellipsePoint(th, rx, ry, exp);
+        if (i === 0) shape.moveTo(x, y);
+        else shape.lineTo(x, y);
+      }
+      return shape;
+    }
+
+    const casePearlMat = matPearl.clone();
+    const caseEdgeMat = new THREE.MeshBasicMaterial({
+      color: 0xffc7a4,
+      wireframe: true,
+      transparent: true,
+      opacity: 0
+    });
+
+    // Deep pearl bowl (depth 2.1)
+    const bowlShape = makeSuperellipseShape(3.86, 2.72, 2.75);
+    const bowlGeo = new THREE.ExtrudeGeometry(bowlShape, {
+      depth: 2.1,
+      bevelEnabled: true,
+      bevelThickness: 0.25,
+      bevelSize: 0.18,
+      bevelSegments: 5
+    });
+    bowlGeo.center();
+    const bowlMesh = new THREE.Mesh(bowlGeo, casePearlMat);
+    bowlMesh.position.z = -1.05;
+    caseGroup.add(bowlMesh);
+
+    const bowlEdge = new THREE.Mesh(bowlGeo, caseEdgeMat);
+    bowlEdge.position.z = -1.05;
+    caseGroup.add(bowlEdge);
+
+    // Champagne rim
+    const rimShape = makeSuperellipseShape(3.96, 2.82, 2.75);
+    const rimHole = makeSuperellipseShape(3.66, 2.52, 2.75);
+    rimShape.holes.push(rimHole);
+    const caseRimGeo = new THREE.ExtrudeGeometry(rimShape, { depth: 0.18, bevelEnabled: false });
+    const caseRim = new THREE.Mesh(caseRimGeo, matMetal);
+    caseRim.position.z = -0.05;
+    caseGroup.add(caseRim);
+
+    // Matt tray with two oval cradles
+    const trayMat = new THREE.MeshStandardMaterial({ color: 0x9f9691, roughness: 0.5, metalness: 0.05 });
+    const trayShape = makeSuperellipseShape(3.65, 2.51, 2.75);
+    const trayGeo = new THREE.ExtrudeGeometry(trayShape, { depth: 0.2, bevelEnabled: false });
+    const trayMesh = new THREE.Mesh(trayGeo, trayMat);
+    trayMesh.position.z = -0.22;
+    caseGroup.add(trayMesh);
+
+    // Front warm white indicator light
+    const caseLed = new THREE.Mesh(new THREE.SphereGeometry(0.08, 12, 12), matLedWarm);
+    caseLed.position.set(0, -2.74, 0.08);
+    caseGroup.add(caseLed);
+
+    // Hinged domed lid
+    const lidPivot = new THREE.Group();
+    lidPivot.position.set(0, 2.72, 0.08);
+    caseGroup.add(lidPivot);
+
+    // 3-part hinge
+    for (let i = -1; i <= 1; i++) {
+      const h = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.52, 16), matMetal);
+      h.rotation.z = Math.PI / 2;
+      h.position.set(i * 1.15, 0, 0);
+      lidPivot.add(h);
+    }
+
+    const lidGeo = new THREE.ExtrudeGeometry(bowlShape, {
+      depth: 1.25,
+      bevelEnabled: true,
+      bevelThickness: 0.24,
+      bevelSize: 0.16,
+      bevelSegments: 5
+    });
+    lidGeo.translate(0, -2.72, 0);
+    const lidMesh = new THREE.Mesh(lidGeo, casePearlMat);
+    lidPivot.add(lidMesh);
+
+    const lidEdge = new THREE.Mesh(lidGeo, caseEdgeMat);
+    lidPivot.add(lidEdge);
+
+    // Lid rim
+    const lidRim = new THREE.Mesh(caseRimGeo, matMetal);
+    lidRim.position.set(0, -2.72, -0.02);
+    lidPivot.add(lidRim);
+
+    // Glossy inner lid lining
+    const liningMat = new THREE.MeshPhysicalMaterial({
+      color: 0xd8d0ca, roughness: 0.2, clearcoat: 0.8
+    });
+    const lidLining = new THREE.Mesh(new THREE.ShapeGeometry(trayShape), liningMat);
+    lidLining.position.set(0, -2.72, 0.03);
+    lidLining.rotation.x = Math.PI;
+    lidPivot.add(lidLining);
+
+    // Case scale .53, tilted -.54 rad
+    caseRoot.scale.setScalar(0.53);
+    caseRoot.rotation.x = -0.54;
+
+    // Master stage group for cursor lean & mobile offset
+    const productStage = new THREE.Group();
+    scene.add(productStage);
+    productStage.add(caseRoot);
+    productStage.add(aidA.root);
+    productStage.add(aidB.root);
+
+    /* ============================================================
+       SCROLL CHOREOGRAPHY SPLINES (DESKTOP & PORTRAIT)
+       ============================================================ */
+    const deskSplines = {
+      orbitR: createMonotoneSpline([[0.08, 2.1], [0.20, 2.6], [0.30, 2.72], [0.56, 1.6], [0.82, 2.2]]),
+      spin: createMonotoneSpline([[0.095, 0], [0.30, Math.PI * 2], [0.58, Math.PI * 2], [0.82, Math.PI * 2 + 0.5], [1, Math.PI * 2]]),
+      aX: createMonotoneSpline([[0.10, 0], [0.30, 0], [0.56, 0.65], [0.82, 2.0], [1, 0]]),
+      aY: createMonotoneSpline([[0.10, 0.3], [0.30, 0], [0.56, 0.1], [0.82, 0.15], [1, 0]]),
+      aS: createMonotoneSpline([[0.10, 0.86], [0.30, 0.98], [0.56, 1.42], [0.82, 2.22], [0.95, 0.8], [1, 0.58]]),
+      aRoll: createMonotoneSpline([[0.08, -0.18], [0.19, 0.12], [0.30, 0], [0.56, 0.66], [0.82, 2.42], [0.98, 0]]),
+      aTurn: createMonotoneSpline([[0.58, 0], [0.82, Math.PI], [0.96, Math.PI]]),
+      aPivot: createMonotoneSpline([[0.58, 0], [0.82, 1], [0.96, 0]]),
+
+      bX: createMonotoneSpline([[0.10, 0], [0.30, 0], [0.56, 0.75], [0.71, 12], [0.87, 12], [1, 0]]),
+      bY: createMonotoneSpline([[0.10, -0.3], [0.30, 0], [0.56, 0.35], [0.72, 0.7], [0.86, -0.3], [1, 0]]),
+      bZ: createMonotoneSpline([[0.30, 0], [0.56, -3], [0.72, -3], [0.86, 0]]),
+      bS: createMonotoneSpline([[0.10, 0.86], [0.30, 0.98], [0.56, 0.8], [0.86, 0.9], [1, 0.58]]),
+      bRoll: createMonotoneSpline([[0.08, 0.18], [0.19, -0.12], [0.30, 0], [0.56, -0.03], [0.72, 0.3], [0.86, 0.4], [0.98, 0]]),
+      bTurn: createMonotoneSpline([[0.75, 0], [0.82, Math.PI], [0.96, Math.PI]])
+    };
+
+    const mobSplines = {
+      orbitR: createMonotoneSpline([[0.08, 1.1], [0.19, 1.7], [0.30, 1.02], [0.56, 0.9], [0.82, 1.2]]),
+      spin: deskSplines.spin,
+      aX: createMonotoneSpline([[0.10, 0], [0.30, -0.75], [0.56, 1.25], [0.82, 0.5], [1, 0]]),
+      aY: createMonotoneSpline([[0.10, 0.55], [0.18, 0.95], [0.30, 1.2], [0.56, 0], [0.82, 0.05], [1, 0]]),
+      aS: createMonotoneSpline([[0.10, 0.74], [0.30, 0.73], [0.56, 1.14], [0.82, 1.5], [0.95, 0.75], [1, 0.58]]),
+      aRoll: createMonotoneSpline([[0.08, -0.18], [0.30, 0], [0.56, 0.56], [0.82, 2.02], [0.98, 0]]),
+      aTurn: deskSplines.aTurn,
+      aPivot: deskSplines.aPivot,
+
+      bX: createMonotoneSpline([[0.10, 0], [0.30, 0.75], [0.56, 1.0], [0.71, 8], [0.87, 8], [1, 0]]),
+      bY: createMonotoneSpline([[0.10, -0.45], [0.18, -1.1], [0.30, -1.4], [0.56, 1.1], [0.72, 1.3], [0.86, -0.6], [1, 0]]),
+      bZ: deskSplines.bZ,
+      bS: createMonotoneSpline([[0.10, 0.74], [0.30, 0.73], [0.56, 0.68], [0.86, 0.75], [1, 0.58]]),
+      bRoll: deskSplines.bRoll,
+      bTurn: deskSplines.bTurn
+    };
+
+    const caseBackSpline = createMonotoneSpline([[0, 0], [0.12, 2.9]]);
+    const caseDownSpline = createMonotoneSpline([[0, 0], [0.06, 0], [0.12, -1.6], [0.23, -13]]);
+    const caseRollSpline = createMonotoneSpline([[0.10, 0], [0.22, 0.35]]);
+    const faceOutSpline = createMonotoneSpline([[0.20, 0], [0.30, 0.36], [0.56, 0.36], [0.68, 0.036], [0.85, 0]]);
+    const openSpline = createMonotoneSpline([[0.66, 0], [0.80, 1], [0.85, 1], [0.94, 0]]);
+
+    /* ============================================================
+       UI HEADLINES & COPY REVEAL STATE
+       ============================================================ */
+    const headlineEls = Array.from(document.querySelectorAll('.headline'));
+    const copyEls = Array.from(document.querySelectorAll('.copy'));
+    const hRanges = [[0, 0.06], [0.22, 0.40], [0.47, 0.66], [0.72, 0.91]];
+    const cRanges = [[0, 0.05], [0.23, 0.39], [0.48, 0.65], [0.73, 0.90]];
+    const hK = [0, 0, 0, 0];
+    const cK = [0, 0, 0, 0];
+
+    function updateTexts(dt) {
+      for (let i = 0; i < 4; i++) {
+        const [ha, hb] = hRanges[i];
+        const hTarget = (p >= ha && p <= hb) ? 1 : 0;
+        const hRate = hTarget ? (i === 0 ? 0.62 : 1.05) : 2.6;
+        if (reducedMotion) hK[i] = hTarget;
+        else hK[i] = clamp(hK[i] + (hTarget ? 1 : -1) * hRate * dt, 0, 1);
+
+        const elH = headlineEls[i];
+        if (hK[i] <= 0.001) {
+          elH.style.opacity = '0';
+        } else if (hTarget === 1) {
+          const e = 1 - Math.pow(1 - hK[i], 2.2);
+          elH.style.opacity = '1';
+          const stop1 = (140 * e - 40).toFixed(1) + '%';
+          const stop2 = (140 * e).toFixed(1) + '%';
+          const mask = `linear-gradient(97deg, #000 ${stop1}, transparent ${stop2})`;
+          elH.style.webkitMaskImage = mask;
+          elH.style.maskImage = mask;
+        } else {
+          elH.style.webkitMaskImage = 'none';
+          elH.style.maskImage = 'none';
+          elH.style.opacity = hK[i].toFixed(3);
+        }
+
+        const [ca, cb] = cRanges[i];
+        const cTarget = (p >= ca && p <= cb) ? 1 : 0;
+        const cRate = cTarget ? (i === 0 ? 0.62 : 1.05) : 2.6;
+        if (reducedMotion) cK[i] = cTarget;
+        else cK[i] = clamp(cK[i] + (cTarget ? 1 : -1) * cRate * dt, 0, 1);
+
+        const elC = copyEls[i];
+        if (cK[i] <= 0.001) {
+          elC.style.opacity = '0';
+        } else {
+          const e = 1 - Math.pow(1 - cK[i], 2.2);
+          elC.style.opacity = '1';
+          const stop1 = (140 * e - 40).toFixed(1) + '%';
+          const stop2 = (140 * e).toFixed(1) + '%';
+          const mask = `linear-gradient(97deg, #000 ${stop1}, transparent ${stop2})`;
+          elC.style.webkitMaskImage = mask;
+          elC.style.maskImage = mask;
+        }
+      }
+    }
+
+    /* ============================================================
+       LABELS, LEADER LINES & INTERACTIVE TOUCH HOTSPOTS
+       ============================================================ */
+    const leadersSvg = document.getElementById('leaders');
+    const labelsLayer = document.getElementById('labels-layer');
+    const svgNS = 'http://www.w3.org/2000/svg';
+
+    const labelDefs = [
+      { id: 'pearl', text: 'PEARL CERAMIC', p0: 0.275, p1: 0.345, dPos: [-330, -262], mPos: [18, -238], side: 'right', getObj: () => aidA.pearlAnchor },
+      { id: 'wire', text: 'LIGHT SOUND WIRE', p0: 0.282, p1: 0.345, dPos: [118, 262], mPos: [-62, 176], side: 'left', getObj: () => aidA.wireAnchor },
+      { id: 'volume', text: 'VOLUME', p0: 0.525, p1: 0.60, dPos: [-330, -198], mPos: [-140, -176], side: 'right', control: true, getObj: () => aidA.touchAnchors[0] },
+      { id: 'mode', text: 'ROOM MODE', p0: 0.532, p1: 0.60, dPos: [-292, -18], mPos: [-140, -44], side: 'right', control: true, getObj: () => aidA.touchAnchors[1] },
+      { id: 'link', text: 'PHONE LINK', p0: 0.54, p1: 0.60, dPos: [-210, 168], mPos: [-140, 92], side: 'right', control: true, getObj: () => aidA.touchAnchors[2] },
+      { id: 'core', text: 'CLARITY CORE', p0: 0.79, p1: 0.855, dPos: [-150, -150], mPos: [-74, -218], side: 'right', getObj: () => aidA.internals.coreMesh },
+      { id: 'chip', text: 'SOUND CHIP', p0: 0.797, p1: 0.855, dPos: [440, 130], mPos: [36, 212], side: 'left', getObj: () => aidA.internals.chipGroup }
+    ];
+
+    const labelNodes = labelDefs.map(def => {
+      const path = document.createElementNS(svgNS, 'path');
+      path.setAttribute('class', 'leader-line');
+      leadersSvg.appendChild(path);
+
+      const dot = document.createElementNS(svgNS, 'circle');
+      dot.setAttribute('class', 'leader-dot');
+      dot.setAttribute('r', '2.5');
+      dot.style.opacity = '0';
+      leadersSvg.appendChild(dot);
+
+      let el;
+      let hotspot = null;
+      if (def.control) {
+        el = document.createElement('button');
+        el.type = 'button';
+        el.className = 'part-label control-btn';
+        el.textContent = def.text;
+        labelsLayer.appendChild(el);
+
+        hotspot = document.createElement('button');
+        hotspot.type = 'button';
+        hotspot.className = 'hotspot';
+        hotspot.setAttribute('aria-label', def.text);
+        labelsLayer.appendChild(hotspot);
+
+        const setHover = (on) => {
+          hoveredControl = on ? def.id : (hoveredControl === def.id ? null : hoveredControl);
+          el.classList.toggle('hovered', on);
+          hotspot.classList.toggle('hovered', on);
+        };
+        const onClick = () => handleTouchControl(def.id, hotspot);
+
+        el.addEventListener('pointerenter', () => setHover(true));
+        el.addEventListener('pointerleave', () => setHover(false));
+        el.addEventListener('focus', () => setHover(true));
+        el.addEventListener('blur', () => setHover(false));
+        el.addEventListener('click', onClick);
+
+        hotspot.addEventListener('pointerenter', () => setHover(true));
+        hotspot.addEventListener('pointerleave', () => setHover(false));
+        hotspot.addEventListener('focus', () => setHover(true));
+        hotspot.addEventListener('blur', () => setHover(false));
+        hotspot.addEventListener('click', onClick);
+      } else {
+        el = document.createElement('div');
+        el.className = 'part-label';
+        el.textContent = def.text;
+        labelsLayer.appendChild(el);
+      }
+
+      return { def, path, dot, el, hotspot, k: 0 };
+    });
+
+    function handleTouchControl(id, hotspot) {
+      // Expanding pulse ring
+      const pulse = document.createElement('div');
+      pulse.className = 'hotspot-pulse';
+      pulse.style.left = hotspot.style.left;
+      pulse.style.top = hotspot.style.top;
+      labelsLayer.appendChild(pulse);
+      setTimeout(() => pulse.remove(), 950);
+
+      if (id === 'volume') {
+        volumeLevel = (volumeLevel % 5) + 1;
+        const node = labelNodes.find(n => n.def.id === 'volume');
+        node.el.textContent = `VOLUME ${volumeLevel}/5`;
+        updateAudioParams();
+      } else if (id === 'mode') {
+        modeIndex = (modeIndex + 1) % 3;
+        const names = ['ROOM MODE', 'MODE: CAFE', 'MODE: MUSIC'];
+        const node = labelNodes.find(n => n.def.id === 'mode');
+        node.el.textContent = names[modeIndex];
+        updateAudioParams();
+      } else if (id === 'link') {
+        phoneLinked = !phoneLinked;
+        const node = labelNodes.find(n => n.def.id === 'link');
+        node.el.textContent = phoneLinked ? 'PHONE LINKED' : 'PHONE LINK';
+        node.hotspot.classList.toggle('linked', phoneLinked);
+      }
+    }
+
+    const tmpVec = new THREE.Vector3();
+    function updateLabels(dt) {
+      // Determine desired touch-turn offset
+      if (hoveredControl === 'volume') { touchTurnTargetX = 0.12; touchTurnTargetY = -0.34; }
+      else if (hoveredControl === 'mode') { touchTurnTargetX = 0; touchTurnTargetY = -0.42; }
+      else if (hoveredControl === 'link') { touchTurnTargetX = -0.12; touchTurnTargetY = -0.34; }
+      else { touchTurnTargetX = 0; touchTurnTargetY = 0; }
+
+      touchTurnX = lerp(touchTurnX, touchTurnTargetX, Math.min(1, dt * 6));
+      touchTurnY = lerp(touchTurnY, touchTurnTargetY, Math.min(1, dt * 6));
+
+      const cx = viewW * 0.5;
+      const cy = viewH * 0.5;
+
+      for (const n of labelNodes) {
+        const active = (p >= n.def.p0 && p <= n.def.p1);
+        const rate = active ? 1.25 : 2.5;
+        n.k = reducedMotion ? (active ? 1 : 0) : clamp(n.k + (active ? 1 : -1) * rate * dt, 0, 1);
+
+        if (n.k <= 0.001) {
+          n.path.style.opacity = '0';
+          n.dot.style.opacity = '0';
+          n.el.style.opacity = '0';
+          n.el.style.pointerEvents = 'none';
+          if (n.hotspot) {
+            n.hotspot.style.opacity = '0';
+            n.hotspot.classList.remove('active');
+          }
+          continue;
+        }
+
+        const posU = isPortrait ? n.def.mPos : n.def.dPos;
+        let lx = cx + posU[0] * unitU;
+        let ly = cy + posU[1] * unitU;
+        lx = clamp(lx, 16, viewW - 140);
+        ly = clamp(ly, 64, viewH - 64);
+
+        n.el.style.transform = `translate3d(${lx.toFixed(1)}px, ${ly.toFixed(1)}px, 0)`;
+        const textA = active ? smoothstep(0.28, 0.85, n.k) : n.k;
+        n.el.style.opacity = textA.toFixed(3);
+        if (n.def.control) n.el.style.pointerEvents = active ? 'auto' : 'none';
+
+        // Project 3D anchor
+        const obj = n.def.getObj();
+        obj.getWorldPosition(tmpVec);
+        tmpVec.project(camera);
+        const ax = (tmpVec.x * 0.5 + 0.5) * viewW;
+        const ay = (-tmpVec.y * 0.5 + 0.5) * viewH;
+
+        const rectW = n.el.offsetWidth || 100;
+        const rectH = n.el.offsetHeight || 18;
+        const startX = n.def.side === 'right' ? lx + rectW + 10 : lx - 10;
+        const startY = ly + rectH * 0.5;
+
+        // Level from text, bend once at 45 deg
+        const dy = ay - startY;
+        const bendDir = n.def.side === 'right' ? 1 : -1;
+        const bendX = ax - Math.abs(dy) * bendDir * 0.5;
+        const d = `M ${startX.toFixed(1)} ${startY.toFixed(1)} L ${bendX.toFixed(1)} ${startY.toFixed(1)} L ${ax.toFixed(1)} ${ay.toFixed(1)}`;
+        n.path.setAttribute('d', d);
+        n.path.style.opacity = n.k.toFixed(3);
+
+        n.dot.setAttribute('cx', ax.toFixed(1));
+        n.dot.setAttribute('cy', ay.toFixed(1));
+        n.dot.style.opacity = (active ? smoothstep(0.45, 0.95, n.k) : n.k).toFixed(3);
+
+        if (n.hotspot) {
+          const hs = hoveredControl === n.def.id ? 1.16 : lerp(0.4, 1.0, n.k);
+          n.hotspot.style.left = `${ax.toFixed(1)}px`;
+          n.hotspot.style.top = `${ay.toFixed(1)}px`;
+          n.hotspot.style.transform = `translate(-50%, -50%) scale(${hs.toFixed(3)})`;
+          n.hotspot.style.opacity = n.k.toFixed(3);
+          n.hotspot.classList.toggle('active', active);
+        }
+      }
+    }
+
+    /* ============================================================
+       WEB AUDIO SYNTHESIZER
+       ============================================================ */
+    const soundBtn = document.getElementById('sound-btn');
+    const soundWavePath = document.getElementById('sound-wave-path');
+    const soundHint = document.getElementById('sound-hint');
+
+    function initAudio() {
+      if (audioCtx) return;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      audioCtx = new AC();
+      lpFilter = audioCtx.createBiquadFilter();
+      lpFilter.type = 'lowpass';
+      lpFilter.frequency.value = modeCutoffs[modeIndex];
+
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = 0.0001;
+
+      lpFilter.connect(masterGain);
+      masterGain.connect(audioCtx.destination);
+
+      const freqs = [110, 164.81, 220.6, 277.18, 329.63];
+      freqs.forEach((f, idx) => {
+        const osc = audioCtx.createOscillator();
+        osc.type = idx % 2 === 0 ? 'sine' : 'triangle';
+        osc.frequency.value = f;
+        const g = audioCtx.createGain();
+        g.gain.value = 0.06 / (idx * 0.35 + 1);
+        osc.connect(g);
+        g.connect(lpFilter);
+        osc.start();
+      });
+    }
+
+    function updateAudioParams() {
+      if (!audioCtx || !masterGain || !lpFilter) return;
+      const now = audioCtx.currentTime;
+      const targetVol = soundOn ? (0.14 + volumeLevel * 0.055) : 0.0001;
+      masterGain.gain.cancelScheduledValues(now);
+      masterGain.gain.linearRampToValueAtTime(targetVol, now + 0.35);
+      lpFilter.frequency.cancelScheduledValues(now);
+      lpFilter.frequency.linearRampToValueAtTime(modeCutoffs[modeIndex], now + 0.45);
+      audioLevelTarget = soundOn ? (0.28 + volumeLevel * 0.14) : 0;
+    }
+
+    function toggleSound(forceOn = null) {
+      soundEverUsed = true;
+      soundHint.style.opacity = '0';
+      initAudio();
+      if (!audioCtx) return;
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      soundOn = forceOn !== null ? forceOn : !soundOn;
+      soundBtn.setAttribute('aria-pressed', String(soundOn));
+      updateAudioParams();
+    }
+
+    soundBtn.addEventListener('click', () => toggleSound());
+    document.addEventListener('visibilitychange', () => {
+      if (!audioCtx) return;
+      if (document.hidden) audioCtx.suspend();
+      else if (soundOn) audioCtx.resume();
+    });
+
+    /* ============================================================
+       MENU, PANELS & TYPEWRITER ASK
+       ============================================================ */
+    const menuWrap = document.getElementById('menu-wrap');
+    const menuToggle = document.getElementById('menu-toggle');
+    const menuDrawer = document.getElementById('menu-drawer');
+    const menuLinks = Array.from(document.querySelectorAll('.menu-link'));
+    const menuSpecsBtn = document.getElementById('menu-specs-btn');
+
+    let menuOpen = false;
+    function setMenu(open) {
+      menuOpen = open;
+      menuWrap.classList.toggle('open', open);
+      menuToggle.setAttribute('aria-expanded', String(open));
+      menuDrawer.setAttribute('aria-hidden', String(!open));
+      const tab = open ? '0' : '-1';
+      menuLinks.forEach(l => l.setAttribute('tabindex', tab));
+      menuSpecsBtn.setAttribute('tabindex', tab);
+    }
+
+    menuToggle.addEventListener('click', () => setMenu(!menuOpen));
+    menuLinks.forEach(link => {
+      link.addEventListener('click', () => {
+        const tgt = parseFloat(link.dataset.target);
+        setMenu(false);
+        const dist = Math.abs(tgt - p);
+        glideTo(tgt, Math.min(3.0, 1.0 + 3.4 * dist), easeInOutCubic);
+      });
+    });
+
+    const specsPanel = document.getElementById('specs-panel');
+    const askPanel = document.getElementById('ask-panel');
+    const specsBtn = document.getElementById('specs-btn');
+    const askBtn = document.getElementById('ask-btn');
+    let activePanel = null;
+    let lastOpener = null;
+
+    function setPanel(name, opener = null) {
+      if (activePanel === name) name = null;
+      activePanel = name;
+      if (name && opener) lastOpener = opener;
+
+      const specsOpen = name === 'specs';
+      const askOpen = name === 'ask';
+
+      specsPanel.classList.toggle('open', specsOpen);
+      specsPanel.setAttribute('aria-hidden', String(!specsOpen));
+      specsBtn.setAttribute('aria-expanded', String(specsOpen));
+      specsPanel.querySelectorAll('button').forEach(b => b.setAttribute('tabindex', specsOpen ? '0' : '-1'));
+
+      askPanel.classList.toggle('open', askOpen);
+      askPanel.setAttribute('aria-hidden', String(!askOpen));
+      askBtn.setAttribute('aria-expanded', String(askOpen));
+      askPanel.querySelectorAll('button').forEach(b => b.setAttribute('tabindex', askOpen ? '0' : '-1'));
+
+      if (!name && lastOpener) {
+        lastOpener.focus();
+        lastOpener = null;
+      }
+    }
+
+    specsBtn.addEventListener('click', () => setPanel('specs', specsBtn));
+    menuSpecsBtn.addEventListener('click', () => { setMenu(false); setPanel('specs', specsBtn); });
+    askBtn.addEventListener('click', () => setPanel('ask', askBtn));
+    document.querySelectorAll('.panel-close').forEach(btn => {
+      btn.addEventListener('click', () => setPanel(null));
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (activePanel) setPanel(null);
+        else if (menuOpen) setMenu(false);
+      } else if (e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') {
+        if (activePanel || menuOpen || startAgainActive) return;
+        e.preventDefault();
+        stepRestPoint(1);
+      } else if (e.key === 'ArrowUp' || e.key === 'PageUp') {
+        if (activePanel || menuOpen || startAgainActive) return;
+        e.preventDefault();
+        stepRestPoint(-1);
+      }
+    });
+
+    document.addEventListener('pointerdown', (e) => {
+      if (activePanel) {
+        const panelEl = activePanel === 'specs' ? specsPanel : askPanel;
+        const openerEl = activePanel === 'specs' ? specsBtn : askBtn;
+        if (!panelEl.contains(e.target) && !openerEl.contains(e.target)) {
+          setPanel(null);
+        }
+      }
+      if (menuOpen && !menuWrap.contains(e.target)) {
+        setMenu(false);
+      }
+    });
+
+    // Ask Auvane typewriter
+    const askAnswer = document.getElementById('ask-answer');
+    const askBtns = Array.from(document.querySelectorAll('.ask-q'));
+    const answers = [
+      'Very little. The ceramic body sits behind the ear and the slim wire takes on the colour of your skin.',
+      'About 26 hours. The case holds four more full charges, so a week away needs no cable.',
+      'Yes. Tap the lower touch point once and calls and music go straight to both ears.'
+    ];
+    let typeTimer = null;
+    askBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.dataset.q, 10);
+        askBtns.forEach(b => b.classList.toggle('active', b === btn));
+        if (typeTimer) clearInterval(typeTimer);
+        const full = answers[idx];
+        if (reducedMotion) {
+          askAnswer.textContent = full;
+          return;
+        }
+        let pos = 0;
+        askAnswer.textContent = '';
+        typeTimer = setInterval(() => {
+          pos += 2;
+          askAnswer.textContent = full.slice(0, pos);
+          if (pos >= full.length) clearInterval(typeTimer);
+        }, 22);
+      });
+    });
+
+    /* ============================================================
+       SCROLLING, REST POINTS & CUSTOM SCROLLBAR
+       ============================================================ */
+    const maxScroll = () => Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+
+    function glideTo(tgtP, dur, easeFn = easeInOutSine) {
+      tgtP = clamp(tgtP, 0, 1);
+      if (reducedMotion) {
+        window.scrollTo(0, tgtP * maxScroll());
+        targetP = tgtP;
+        p = tgtP;
+        isGliding = false;
+        return;
+      }
+      isGliding = true;
+      glideStart = performance.now() * 0.001;
+      glideDur = dur;
+      glideFrom = p;
+      glideTarget = tgtP;
+      glideEase = easeFn;
+    }
+
+    function stepRestPoint(dir) {
+      let best = dir > 0 ? 1 : 0;
+      if (dir > 0) {
+        for (const r of REST_POINTS) {
+          if (r > p + 0.015) { best = r; break; }
+        }
+      } else {
+        for (let i = REST_POINTS.length - 1; i >= 0; i--) {
+          if (REST_POINTS[i] < p - 0.015) { best = REST_POINTS[i]; break; }
+        }
+      }
+      const dist = Math.abs(best - p);
+      glideTo(best, Math.min(1.8, 0.75 + 5 * dist), easeInOutSine);
+    }
+
+    window.addEventListener('scroll', () => {
+      if (startAgainActive) return;
+      const newP = clamp(window.scrollY / maxScroll(), 0, 1);
+      if (Math.abs(newP - targetP) > 0.0001) {
+        lastScrollDir = newP > targetP ? 1 : -1;
+        targetP = newP;
+        lastScrollTime = performance.now() * 0.001;
+      }
+    }, { passive: true });
+
+    window.addEventListener('wheel', () => { isGliding = false; }, { passive: true });
+    window.addEventListener('touchstart', () => { isGliding = false; }, { passive: true });
+
+    // Custom scrollbar drag
+    const scrollbar = document.getElementById('scrollbar');
+    const scrollThumb = document.getElementById('scroll-thumb');
+    let sbDragging = false;
+    const setScrollFromClientY = (cy) => {
+      const frac = clamp(cy / viewH, 0, 1);
+      window.scrollTo(0, frac * maxScroll());
+      targetP = frac;
+      isGliding = false;
+    };
+    scrollbar.addEventListener('pointerdown', (e) => {
+      sbDragging = true;
+      scrollbar.classList.add('dragging');
+      scrollbar.setPointerCapture(e.pointerId);
+      setScrollFromClientY(e.clientY);
+    });
+    scrollbar.addEventListener('pointermove', (e) => {
+      if (sbDragging) setScrollFromClientY(e.clientY);
+    });
+    scrollbar.addEventListener('pointerup', () => {
+      sbDragging = false;
+      scrollbar.classList.remove('dragging');
+    });
+
+    /* ============================================================
+       START AGAIN CHOREOGRAPHY (3.05s)
+       ============================================================ */
+    const startAgainBtn = document.getElementById('start-again-btn');
+    startAgainBtn.addEventListener('click', () => {
+      if (reducedMotion) {
+        window.scrollTo(0, 0);
+        targetP = 0; p = 0; pVel = 0;
+        introCaseRise = 1; introLidOpen = 1;
+        bgUniforms.uBurst.value = -1;
+        return;
+      }
+      startAgainActive = true;
+      startAgainTime = 0;
+      startAgainBtn.classList.remove('visible');
+    });
+
+    /* ============================================================
+       POINTER INTERACTIONS: LEAN, HOVER, CLICK STAGE
+       ============================================================ */
+    const raycaster = new THREE.Raycaster();
+    const mouseNDC = new THREE.Vector2();
+
+    window.addEventListener('pointermove', (e) => {
+      pointerClientX = e.clientX;
+      pointerClientY = e.clientY;
+      pointerX = (e.clientX / viewW) * 2 - 1;
+      pointerY = (e.clientY / viewH) * 2 - 1;
+      mouseNDC.set(pointerX, -pointerY);
+
+      if (!soundEverUsed && p < 0.08 && appReadyTime >= 0) {
+        soundHint.style.transform = `translate(${e.clientX + 16}px, ${e.clientY}px)`;
+        soundHint.style.opacity = '0.85';
+      } else {
+        soundHint.style.opacity = '0';
+      }
+
+      // Raycast hover on open case aids or core
+      raycaster.setFromCamera(mouseNDC, camera);
+      if (p < 0.08) {
+        const hitsA = raycaster.intersectObject(aidA.root, true);
+        const hitsB = raycaster.intersectObject(aidB.root, true);
+        const prev = hoverAidInCase;
+        hoverAidInCase = hitsA.length ? 0 : (hitsB.length ? 1 : -1);
+        if (prev !== -1 && hoverAidInCase === -1) caseDip = 1.0;
+      } else {
+        hoverAidInCase = -1;
+      }
+
+      if (p > 0.72 && p < 0.90 && aidA.internals) {
+        const hitsCore = raycaster.intersectObject(aidA.internals.coreMesh, false);
+        hoverCore = hitsCore.length > 0;
+      } else {
+        hoverCore = false;
+      }
+    });
+
+    canvas.addEventListener('click', () => {
+      if (p < 0.08) {
+        raycaster.setFromCamera(mouseNDC, camera);
+        const hitsCase = raycaster.intersectObject(caseRoot, true);
+        if (hitsCase.length) {
+          glideTo(0.30, 1.8, easeInOutSine);
+          return;
+        }
+        if (!soundEverUsed) {
+          toggleSound(true);
+        }
+      } else if (p > 0.72 && p < 0.90 && hoverCore) {
+        coreFlare = 1.0;
+      }
+    });
+
+    /* ============================================================
+       RESIZE HANDLER
+       ============================================================ */
+    function handleResize() {
+      viewW = window.innerWidth;
+      viewH = window.innerHeight;
+      isPortrait = viewW < viewH * 0.95;
+      unitU = isPortrait
+        ? Math.min(viewW / 390, viewH / 844)
+        : Math.min(viewW / 1440, viewH / 900);
+
+      renderer.setPixelRatio(dpr);
+      renderer.setSize(viewW, viewH, false);
+      camera.aspect = viewW / viewH;
+      camera.updateProjectionMatrix();
+
+      bgUniforms.uRes.value.set(viewW, viewH);
+      fgUniforms.uRes.value.set(viewW, viewH);
+      dustMat.uniforms.uDpr.value = dpr;
+      bokehMat.uniforms.uDpr.value = dpr;
+      fgUniforms.uDpr.value = dpr;
+
+      const maxArcW = 0.43 * (viewW / viewH);
+      fgUniforms.uArcRadius.value = isPortrait ? Math.min(0.30, maxArcW) : 0.36;
+    }
+    window.addEventListener('resize', handleResize);
+    handleResize();
+
+    /* ============================================================
+       MAIN SCENE POSE EVALUATION
+       ============================================================ */
+    function evaluateScene(now, curP) {
+      const sp = isPortrait ? mobSplines : deskSplines;
+
+      // Mobile global center lift & scale so case fits width
+      if (isPortrait) {
+        const aspect = viewW / viewH;
+        const fit = Math.min(1, aspect * 1.45);
+        productStage.position.y = 1.2 * fit;
+        productStage.scale.setScalar(fit);
+      } else {
+        productStage.position.y = 0;
+        productStage.scale.setScalar(1);
+      }
+
+      // Cursor lean
+      productStage.rotation.y = leanX * 0.05;
+      productStage.rotation.x = leanY * 0.035;
+
+      // Case animation
+      const caseBack = caseBackSpline(curP);
+      const caseDown = caseDownSpline(curP) - (1 - introCaseRise) * 8.5 - caseDip * 0.14;
+      const caseRoll = caseRollSpline(curP);
+      const caseFloat = curP < 0.05 ? Math.sin(now * 1.2) * 0.035 : 0;
+
+      caseRoot.visible = curP < 0.235;
+      if (caseRoot.visible) {
+        caseRoot.position.set(0, caseDown + caseFloat, -caseBack);
+        caseRoot.rotation.z = caseRoll;
+        caseRoot.rotation.x = -0.54;
+        lidPivot.rotation.x = -1.52 * introLidOpen;
+      }
+
+      // Case edge-build material blend during Start Again
+      const buildVal = caseBuildUniform.value;
+      casePearlMat.transparent = buildVal < 0.99;
+      casePearlMat.opacity = buildVal;
+      caseEdgeMat.opacity = (1 - buildVal) * 0.75;
+
+      // Common spin & orbit radius
+      const spin = sp.spin(curP);
+      const orbitR = sp.orbitR(curP);
+      const faceOut = faceOutSpline(curP);
+      const endBlend = smoothstep(0.85, 1.0, curP);
+      const idleFloat = (curP > 0.05 && curP < 0.95) ? 1 : 0;
+
+      // Aid A
+      const liftA = smoothstep(0.0, 0.125, curP) * 1.9;
+      const blendA = smoothstep(0.085, 0.235, curP);
+      const wireMorphA = lerp(smoothstep(0.10, 0.80, blendA), 0, endBlend);
+      aidA.updateWire(wireMorphA, 1);
+
+      const caseAx = -1.3 * 0.53;
+      const caseAy = -0.16 * 0.53 + caseDown + caseFloat + liftA * 0.5 + caseAidLift[0] * 0.16;
+      const caseAz = 0.02 * 0.53 - caseBack;
+      const caseAs = 0.475 * 0.53;
+
+      const flyAx = Math.cos(spin + Math.PI) * orbitR * 0.45 + sp.aX(curP);
+      const flyAy = sp.aY(curP) + Math.sin(now * 1.15) * 0.05 * idleFloat;
+      const flyAz = Math.sin(spin + Math.PI) * orbitR * 0.35;
+      const flyAs = sp.aS(curP);
+
+      const endAx = -0.92;
+      const endAy = 0.0;
+      const endAz = 0.0;
+
+      const ax = lerp(lerp(caseAx, flyAx, blendA), endAx, endBlend);
+      const ay = lerp(lerp(caseAy, flyAy, blendA), endAy, endBlend);
+      const az = lerp(lerp(caseAz, flyAz, blendA), endAz, endBlend);
+      const as = lerp(caseAs, flyAs, blendA);
+
+      aidA.root.position.set(ax, ay, az);
+      aidA.root.scale.setScalar(as);
+      aidA.root.rotation.set(
+        touchTurnX,
+        lerp(0, Math.PI, blendA) * (1 - endBlend) + sp.aTurn(curP) - faceOut + touchTurnY,
+        sp.aRoll(curP) * (1 - endBlend)
+      );
+
+      // Pivot shift to cut
+      if (aidA.internals) {
+        const pv = sp.aPivot(curP);
+        aidA.pivotGroup.position.set(
+          -aidA.internals.cutPt.x * pv * 0.4,
+          -aidA.internals.cutPt.y * pv * 0.4,
+          0
+        );
+
+        // Open amount
+        const openK = openSpline(curP);
+        const fl = Math.sin(1.1 * now) * 0.025 * openK;
+        const flD = Math.sin(1.1 * now - 0.6) * 0.025 * openK;
+
+        aidA.internals.coreGroup.position.y = lerp(-0.20, 0.42, openK) + fl;
+        aidA.internals.discGroup.position.y = lerp(0.16, 1.06, openK) + flD;
+        aidA.internals.chipGroup.position.y = lerp(0.30, 1.82, openK) + fl;
+        aidA.internals.capGroup.position.y = lerp(0.0, 1.86, openK) + fl;
+
+        const glowAmt = clamp(openK + (hoverCore ? 0.35 : 0) + coreFlare * 1.2, 0, 2.0);
+        aidA.internals.coreMat.uniforms.uTime.value = now;
+        aidA.internals.coreMat.uniforms.uGlow.value = glowAmt;
+        aidA.internals.halo.material.opacity = glowAmt * 0.85;
+        aidA.internals.coreLight.intensity = glowAmt * 4.2;
+      }
+
+      // Fade Aid A wire in close-up (.672-.715 out, .875-.92 back)
+      let wireAlpha = 1;
+      if (curP > 0.672 && curP < 0.92) {
+        const outK = 1 - smoothstep(0.672, 0.715, curP);
+        const inK = smoothstep(0.875, 0.92, curP);
+        wireAlpha = Math.max(outK, inK);
+      }
+      aidA.silMat.opacity = wireAlpha;
+      aidA.wireMesh.visible = wireAlpha > 0.01;
+      aidA.budMesh.visible = wireAlpha > 0.01;
+
+      // Aid B
+      const liftB = smoothstep(0.008, 0.133, curP) * 1.9;
+      const blendB = smoothstep(0.095, 0.245, curP);
+      const wireMorphB = lerp(smoothstep(0.10, 0.80, blendB), 0, endBlend);
+      aidB.updateWire(wireMorphB, -1);
+
+      const caseBx = 1.3 * 0.53;
+      const caseBy = -0.16 * 0.53 + caseDown + caseFloat + liftB * 0.5 + caseAidLift[1] * 0.16;
+      const caseBz = 0.02 * 0.53 - caseBack;
+
+      const flyBx = Math.cos(spin) * orbitR * 0.45 + sp.bX(curP);
+      const flyBy = sp.bY(curP) + Math.sin(now * 1.05 + 1.4) * 0.05 * idleFloat;
+      const flyBz = Math.sin(spin) * orbitR * 0.35 + sp.bZ(curP);
+      const flyBs = sp.bS(curP);
+
+      const endBx = 0.92;
+      const endBy = 0.0;
+      const endBz = 0.0;
+
+      aidB.root.position.set(
+        lerp(lerp(caseBx, flyBx, blendB), endBx, endBlend),
+        lerp(lerp(caseBy, flyBy, blendB), endBy, endBlend),
+        lerp(lerp(caseBz, flyBz, blendB), endBz, endBlend)
+      );
+      aidB.root.scale.setScalar(lerp(caseAs, flyBs, blendB));
+      aidB.root.rotation.set(
+        0,
+        lerp(0, -Math.PI, blendB) * (1 - endBlend) + sp.bTurn(curP) + faceOut,
+        sp.bRoll(curP) * (1 - endBlend)
+      );
+
+      // Soft focus dimming on Aid B in section 3
+      const blurK = curP < 0.56 ? smoothstep(0.44, 0.53, curP) : (1 - smoothstep(0.60, 0.68, curP));
+      const bDim = lerp(1.0, 0.55, blurK);
+      aidB.pearlMat.color.setHex(0xd5d1cf).multiplyScalar(bDim);
+      aidB.metalMat.color.setHex(0xe3c8b4).multiplyScalar(bDim);
+      aidB.silMat.opacity = lerp(1.0, 0.65, blurK);
+
+      // Shader uniforms
+      bgUniforms.uTime.value = now;
+      bgUniforms.uRingsAlpha.value = 1 - smoothstep(0.08, 0.17, curP);
+      bgUniforms.uGridAlpha.value = smoothstep(0.09, 0.18, curP);
+      bgUniforms.uAudio.value = audioLevel;
+      bgUniforms.uRingExpand.value = introLidOpen;
+
+      dustMat.uniforms.uTime.value = now;
+      dustMat.uniforms.uAlpha.value = 1 - smoothstep(0.10, 0.20, curP) * 0.65;
+      dustMat.uniforms.uAudio.value = audioLevel;
+
+      bokehMat.uniforms.uTime.value = now;
+      bokehMat.uniforms.uAlpha.value = smoothstep(0.12, 0.24, curP);
+
+      for (const ls of lineSweeps) {
+        ls.mat.uniforms.uProg.value = ((now / 9.0) + ls.offset) % 1.0;
+      }
+
+      fgUniforms.uTime.value = now;
+      fgUniforms.uArcAlpha.value = smoothstep(0.10, 0.16, curP);
+      fgUniforms.uArcLen.value = 0.965 * curP;
+    }
+
+    /* ============================================================
+       MAIN ANIMATION LOOP
+       ============================================================ */
+    let lastTime = performance.now() * 0.001;
+    function animate() {
+      requestAnimationFrame(animate);
+      const now = performance.now() * 0.001;
+      const dt = Math.min(0.05, Math.max(0.001, now - lastTime));
+      lastTime = now;
+
+      // Opening sequence timers
+      if (appReadyTime >= 0 && !reducedMotion) {
+        const el = now - appReadyTime;
+        introCaseRise = easeOutExpo(clamp((el - 0.15) / 1.25, 0, 1));
+        introLidOpen = easeInOutExpo(clamp((el - 0.75) / 1.15, 0, 1));
+        if (el > 1.15) document.body.classList.add('ui-top-in');
+        if (el > 1.50) document.body.classList.add('ui-bottom-in');
+      }
+
+      // Start Again locked sequence (3.05s)
+      if (startAgainActive) {
+        startAgainTime += dt;
+        const st = startAgainTime;
+        p = lerp(1, 0, easeInOutCubic(clamp(st / 0.95, 0, 1)));
+        targetP = p;
+        window.scrollTo(0, 0);
+
+        if (st >= 0.95 && st <= 2.1) {
+          bgUniforms.uBurst.value = (st - 0.95) / 1.15;
+        } else {
+          bgUniforms.uBurst.value = -1;
+        }
+        caseBuildUniform.value = clamp((st - 0.25) / 1.1, 0, 1);
+        introLidOpen = easeInOutExpo(clamp((st - 1.45) / 1.05, 0, 1));
+
+        if (st >= 3.05) {
+          startAgainActive = false;
+          p = 0; targetP = 0; pVel = 0;
+          caseBuildUniform.value = 1;
+          introLidOpen = 1;
+          bgUniforms.uBurst.value = -1;
+        }
+      } else {
+        // Automatic rest-point snapping after .14s idle
+        if (!isGliding && !sbDragging && !reducedMotion && (now - lastScrollTime > 0.14)) {
+          let idx = 0;
+          for (let i = 0; i < REST_POINTS.length - 1; i++) {
+            if (targetP >= REST_POINTS[i] && targetP <= REST_POINTS[i + 1]) { idx = i; break; }
+          }
+          const a = REST_POINTS[idx], b = REST_POINTS[idx + 1];
+          const frac = (targetP - a) / (b - a);
+          if (frac > 0.04 && frac < 0.96) {
+            const snapTo = lastScrollDir > 0 ? b : a;
+            if (Math.abs(snapTo - targetP) > 0.005) {
+              const dist = Math.abs(snapTo - p);
+              glideTo(snapTo, Math.min(1.8, 0.75 + 5 * dist), easeInOutSine);
+            }
+          }
+        }
+
+        if (isGliding) {
+          const t = clamp((now - glideStart) / glideDur, 0, 1);
+          targetP = lerp(glideFrom, glideTarget, glideEase(t));
+          window.scrollTo(0, targetP * maxScroll());
+          if (t >= 1) isGliding = false;
+        }
+
+        // Critically damped spring scroll smoothing
+        const k = isGliding ? 26 : 11.5;
+        const accel = (targetP - p) * (k * k) - pVel * (2 * k);
+        pVel += accel * dt;
+        p = clamp(p + pVel * dt, 0, 1);
+      }
+
+      // Smooth cursor lean & interactive decays
+      leanX = lerp(leanX, pointerX, Math.min(1, dt * 4));
+      leanY = lerp(leanY, pointerY, Math.min(1, dt * 4));
+      caseAidLift[0] = lerp(caseAidLift[0], hoverAidInCase === 0 ? 1 : 0, Math.min(1, dt * 6));
+      caseAidLift[1] = lerp(caseAidLift[1], hoverAidInCase === 1 ? 1 : 0, Math.min(1, dt * 6));
+      caseDip = Math.max(0, caseDip - dt * 2.5);
+      coreFlare = Math.max(0, coreFlare - dt * 2.2);
+      audioLevel = lerp(audioLevel, audioLevelTarget, Math.min(1, dt * 5));
+
+      // Sound button wave line animation
+      if (soundOn && !reducedMotion) {
+        const pts = [];
+        for (let i = 0; i <= 16; i++) {
+          const x = i * 2;
+          const y = 8 + Math.sin(i * 0.65 - now * 6.0) * (3.2 + audioLevel * 3.0);
+          pts.push(`${i === 0 ? 'M' : 'L'} ${x} ${y.toFixed(2)}`);
+        }
+        soundWavePath.setAttribute('d', pts.join(' '));
+      } else {
+        soundWavePath.setAttribute('d', 'M 0 8 L 32 8');
+      }
+
+      // Update custom scrollbar thumb
+      const thumbY = p * Math.max(0, viewH - 64);
+      scrollThumb.style.transform = `translate3d(0, ${thumbY.toFixed(1)}px, 0)`;
+
+      // Start again button visibility
+      startAgainBtn.classList.toggle('visible', p > 0.975 && !startAgainActive);
+
+      evaluateScene(now, p);
+      updateTexts(dt);
+      updateLabels(dt);
+      renderer.render(scene, camera);
+    }
+
+    /* ============================================================
+       PRE-WARM & LAUNCH (BEHIND SOLID LOADER)
+       ============================================================ */
+    window.addEventListener('load', () => {
+      // Pre-warm key poses behind loader so scroll is instant
+      const t0 = performance.now();
+      for (const pose of [0, 0.30, 0.56, 0.82, 1.0]) {
+        evaluateScene(0, pose);
+        renderer.render(scene, camera);
+      }
+      const avgMs = (performance.now() - t0) / 5;
+      if (avgMs > 11 && dpr > 0.8) {
+        dpr = Math.max(0.8, dpr * 0.82);
+        handleResize();
+      }
+      evaluateScene(0, 0);
+      renderer.render(scene, camera);
+
+      if (reducedMotion) {
+        document.body.classList.add('ui-top-in', 'ui-bottom-in');
+      }
+
+      // Start loop and fade loader
+      appReadyTime = performance.now() * 0.001;
+      animate();
+
+      setTimeout(() => {
+        document.getElementById('loader').classList.add('hidden');
+      }, reducedMotion ? 0 : 100);
+    });
+  </script>
+</body>
+</html>
